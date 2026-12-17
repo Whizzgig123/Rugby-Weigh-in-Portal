@@ -135,34 +135,55 @@
   <div class="privacy">
     <p><strong>Your data stays yours.</strong> There is no account, no password and no server.
     Nothing you paste, upload or extract is sent anywhere — everything happens inside your
-    own browser, and the only file produced is the CSV you download. Only ever use this on
+    own browser, and the only files produced are the bookmarklet's temporary capture file
+    and the CSV you download. Only ever use this on
     your own ManVFat account and your own data.</p>
   </div>
 
   <section class="card" id="method-bookmarklet">
-    <h2><span class="method-num">1</span>The bookmarklet <span class="hint">(easiest on a computer)</span></h2>
-    <p>A bookmarklet is a bookmark that runs a small tool on the page you are looking at.
-    You log into ManVFat yourself as normal; the tool then reads the weigh-in history
-    shown on that page and offers you a CSV download. It never sees your password.</p>
+    <h2><span class="method-num">1</span>The bookmarklet <span class="hint">(best on a computer; Android Chrome works too)</span></h2>
+    <p>The bookmarklet runs on the ManVFat page you are already logged into and captures
+    your weigh-in history from that page into a small capture file (or onto your clipboard).
+    You then bring that capture back here — upload it in method 3, or paste it in method 2 —
+    and this page turns it into the CSV. It never sees your password, and nothing is sent
+    anywhere.</p>
+    <p class="hint"><strong>Already added an older version of this bookmark?</strong>
+    Delete it and add this one again — the old one does not work.</p>
 
-    <h3>Set it up once</h3>
+    <h3>Set it up once (computer)</h3>
     <ol class="steps">
       <li>Make sure your browser's bookmarks bar is showing
         (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on Windows, <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on a Mac).</li>
       <li>Drag this button up onto your bookmarks bar:</li>
     </ol>
     <p><a class="bookmarklet" id="bookmarkletLink" href="#" title="Drag me to your bookmarks bar">⬇ Export my ManVFat data</a></p>
-    <p class="hint" id="bookmarkletHint">Drag it, don't click it here. If dragging doesn't work,
-    use the copy-and-paste code below instead.</p>
+    <p class="hint" id="bookmarkletHint">Drag it, don't click it here. On a phone you can't
+    drag it — use the copy button and the Android steps below instead.</p>
+    <div class="btn-row">
+      <button class="btn ghost small" type="button" id="copyBookmarklet2">Copy bookmarklet code (for phones)</button>
+    </div>
 
     <details>
-      <summary>Dragging didn't work? Copy the code and make the bookmark by hand</summary>
+      <summary>Dragging didn't work, or you're on Android? Make the bookmark by hand</summary>
+      <p><strong>On a computer:</strong></p>
       <ol class="steps">
         <li>Copy the code in the box below.</li>
         <li>In Chrome or Edge: right-click the bookmarks bar → <strong>Add page…</strong>
           In Firefox: right-click the bookmarks toolbar → <strong>Add Bookmark…</strong></li>
         <li>Name it <strong>Export my ManVFat data</strong> and paste the code as the
           <strong>URL / Location</strong>, replacing anything already there. Save.</li>
+      </ol>
+      <p><strong>On Android Chrome:</strong></p>
+      <ol class="steps">
+        <li>Tap <strong>Copy bookmarklet code</strong> above.</li>
+        <li>Bookmark this page (⋮ menu → ☆), then edit that bookmark
+          (⋮ → Bookmarks, long-press it → Edit).</li>
+        <li>Name it <strong>Export my ManVFat data</strong>, delete the URL that's there,
+          paste the copied code in its place, and save.</li>
+        <li>To run it later: open your ManVFat page, tap the address bar, type
+          <strong>Export</strong>, and tap the bookmark suggestion (the one with a star).
+          Tapping it in the bookmarks list won't run it on the page you're viewing,
+          and tapping a search result won't either.</li>
       </ol>
       <label class="field"><span>Bookmarklet code</span>
         <textarea class="code" id="bookmarkletCode" readonly spellcheck="false"></textarea>
@@ -178,27 +199,31 @@
       <li>Open the page that shows your progress / weigh-in history — the one with your
         weight graph or season table. If your history is split over pages or seasons,
         open the fullest view you can find.</li>
-      <li>Click <strong>Export my ManVFat data</strong> in your bookmarks bar.</li>
-      <li>A panel appears over the page with everything it found. Check it over, fix
-        anything that's wrong, fill in your profile details, then click
+      <li>Click (or on Android, run via the address bar as above)
+        <strong>Export my ManVFat data</strong>. A panel should appear at the top of the
+        page telling you what it captured. If no panel appears, delete the bookmark and
+        add it again from this page — or use method 2 below.</li>
+      <li>In the panel, tap <strong>Download capture file</strong> (or
+        <strong>Copy capture</strong> if downloading is blocked).</li>
+      <li>Come back to this page: upload <strong>manvfat-capture.txt</strong> in method 3,
+        or paste the copied capture in method 2.</li>
+      <li>Check the preview below, fill in your profile details, then click
         <strong>Download CSV</strong>.</li>
-      <li>If it says it found nothing, you are probably on the wrong page — open the page
-        showing your weigh-in history or graph and click the bookmark again. Methods 2
-        and 3 below also work.</li>
     </ol>
-    <p class="hint"><strong>On a phone</strong> bookmarklets are fiddly to install. It is
-    usually easier to use a computer for method 1, or use the paste / saved-page methods
-    below, which work fine on a phone.</p>
+    <p class="hint"><strong>On a phone</strong> method 2 (paste) is usually the quickest
+    route. The bookmarklet does work in Android Chrome with the steps above, but it can't
+    be dragged into place like on a computer.</p>
   </section>
 
   <section class="card" id="method-paste">
     <h2><span class="method-num">2</span>Paste your portal page</h2>
     <p>Open your ManVFat progress page, select the text showing your weigh-ins
     (or press <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> to select the whole page,
-    then copy), and paste it here. Dates, weights, seasons, weeks, hat tricks and penalty
+    then copy), and paste it here. A capture copied by the bookmarklet in method 1 can be
+    pasted here too. Dates, weights, seasons, weeks, hat tricks and penalty
     tries are picked out for you to check.</p>
     <label class="field"><span>Pasted text from your ManVFat portal</span>
-      <textarea id="pasteBox" placeholder="Paste here — for example a season table with dates and weights…" spellcheck="false"></textarea>
+      <textarea id="pasteBox" placeholder="Paste here — a bookmarklet capture, or a season table with dates and weights…" spellcheck="false"></textarea>
     </label>
     <div class="btn-row">
       <button class="btn" type="button" id="parsePaste">Read pasted text</button>
@@ -208,16 +233,17 @@
   </section>
 
   <section class="card" id="method-upload">
-    <h2><span class="method-num">3</span>Upload a saved portal page</h2>
-    <p>On your ManVFat progress page, save the page to your device
+    <h2><span class="method-num">3</span>Upload a capture file or saved portal page</h2>
+    <p>Choose the <strong>manvfat-capture.txt</strong> file the bookmarklet downloaded,
+    or save your ManVFat progress page to your device
     (<kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Cmd</kbd>+<kbd>S</kbd>, or your browser's
-    “Save page” option), then choose that saved HTML file here. It is read on your
-    device only — it is not uploaded anywhere.</p>
-    <label class="field"><span>Saved ManVFat page (.html file)</span>
-      <input type="file" id="uploadFile" accept=".html,.htm,text/html">
+    “Save page” option) and choose that saved HTML file here. Either way it is read on
+    your device only — it is not uploaded anywhere.</p>
+    <label class="field"><span>Capture file or saved ManVFat page</span>
+      <input type="file" id="uploadFile" accept=".txt,.html,.htm,.json,text/plain,text/html,application/json">
     </label>
     <div class="btn-row">
-      <button class="btn" type="button" id="parseUpload">Read saved page</button>
+      <button class="btn" type="button" id="parseUpload">Read file</button>
     </div>
   </section>
 
@@ -285,6 +311,8 @@
       <li>Weights shown in stones and pounds are converted to kilograms.</li>
       <li>Always glance through the preview before downloading — the tool reads the page as
         best it can, but you know your own record best.</li>
+      <li>The bookmarklet's capture file contains the text of the page it ran on, so treat
+        it like your own record: keep it private, and delete it once your CSV is imported.</li>
       <li>This is an unofficial helper made for members keeping their own record. It only
         reads pages you open yourself, while you are logged in.</li>
     </ul>
@@ -297,9 +325,9 @@
 <script>
 /* ================================================================
    ManVFat Data Export Tool
-   Everything runs in the browser. The extraction core below is
-   self-contained so it can also run, unchanged, inside the
-   bookmarklet on the ManVFat page the user is already viewing.
+   Everything runs in the browser. The extraction core below runs
+   on this page only; the bookmarklet merely captures the ManVFat
+   page the user is viewing and brings the capture back here.
    ================================================================ */
 
 /* ---------- extraction core (no external references) ---------- */
@@ -571,7 +599,8 @@ function mvfCore(){
         if(!fd) continue;
         var after = flat.slice(dm.index, dm.index + 200);
         var before = flat.slice(Math.max(0, dm.index - 200), dm.index);
-        if(/\b(baseline|starting)\b[^.]{0,40}$/i.test(before)) continue;
+        if(profile.baselineDate && fd.iso === profile.baselineDate) continue;
+        if(/\b(baseline|starting)\b[^.]{0,80}$/i.test(before)) continue;
         var wgt = findWeight(after.slice(dm[0].length));
         if(wgt == null) continue;
         var sctx = /\bseason\s*(\d{1,2})\b/i.exec(before + " " + after);
@@ -986,6 +1015,41 @@ function mvfCore(){
     return rows.join("\r\n") + "\r\n";
   }
 
+  /* ---- a capture file/text produced by the bookmarklet ---- */
+  function isCapture(text){
+    return /===MVF-CAPTURE-1:START===/.test(text || "");
+  }
+  function parseCapture(text, parseHtml){
+    var out = {profile:blankProfile(), entries:[]};
+    var sections = {TEXT:[], HTML:[], DATA:[]};
+    var current = null;
+    String(text || "").split(/\r?\n/).forEach(function(line){
+      var m = /^===MVF-CAPTURE-1:(START|TEXT|HTML|DATA|END)===$/.exec(line.trim());
+      if(m){
+        current = (m[1] === "START" || m[1] === "END") ? null : m[1];
+        return;
+      }
+      if(current) sections[current].push(line);
+    });
+    if(sections.TEXT.length){
+      var textRes = parseText(sections.TEXT.join("\n"));
+      textRes.entries.forEach(function(e){ out.entries.push(e); });
+      mergeProfile(out.profile, textRes.profile);
+    }
+    var html = sections.HTML.join("\n");
+    if(html.trim() && parseHtml){
+      try {
+        var htmlRes = parseDocument(parseHtml(html));
+        htmlRes.entries.forEach(function(e){ out.entries.push(e); });
+        mergeProfile(out.profile, htmlRes.profile);
+      } catch(err){ /* the text and data sections may still be enough */ }
+    }
+    var data = sections.DATA.join("\n");
+    if(data.trim()) parseJSONText(data, out);
+    out.entries = mergeEntries(out.entries);
+    return out;
+  }
+
   return {
     COLUMNS:COLUMNS,
     findDate:findDate,
@@ -994,6 +1058,8 @@ function mvfCore(){
     parseText:parseText,
     parseJSONText:parseJSONText,
     parseDocument:parseDocument,
+    isCapture:isCapture,
+    parseCapture:parseCapture,
     mergeEntries:mergeEntries,
     mergeProfile:mergeProfile,
     blankEntry:blankEntry,
@@ -1006,251 +1072,217 @@ function mvfCore(){
 </script>
 <script>
 /* ================================================================
-   The bookmarklet. Fully self-contained: it is serialised into a
-   javascript: URL, runs in the ManVFat page the user is viewing,
-   and never fetches anything from anywhere.
+   The bookmarklet. Deliberately tiny and self-contained: it only
+   captures the page the user is viewing (visible text, tables, and
+   data blocks that mention weight) into a downloadable file or the
+   clipboard. All extraction happens back on the tool page, where it
+   can be checked and edited. It always shows a panel — or, if even
+   that fails, a plain error box — so it never fails silently. It builds its
+   panel with createElement/textContent and CSSOM styles only (no
+   innerHTML, no <style> element, no inline handlers), so a strict
+   Content-Security-Policy or Trusted Types on the host page does
+   not block it.
    ================================================================ */
-function mvfBookmarklet(coreFactory){
-  var core = coreFactory();
-  var existing = document.getElementById("mvf-export-overlay");
-  if(existing) existing.parentNode.removeChild(existing);
+function mvfCaptureBookmarklet(){
+  var MARK = "===MVF-CAPTURE-1:";
+  function el(tag, css, text){
+    var e = document.createElement(tag);
+    if(css) e.style.cssText = css;
+    if(text != null) e.textContent = text;
+    return e;
+  }
+  function msg(err){ return err && err.message ? err.message : String(err); }
 
-  /* Gather: embedded JSON + tables + visible text from this page,
-     plus any weigh-in-like JSON the site keeps in browser storage.
-     Only values mentioning weights are even looked at, and nothing
-     leaves the browser. */
-  var found = core.parseDocument(document);
-  var stores = [];
-  try { stores.push(window.localStorage); } catch(err){ /* blocked */ }
-  try { stores.push(window.sessionStorage); } catch(err){ /* blocked */ }
-  stores.forEach(function(store){
+  var old = null;
+  try { old = document.getElementById("mvf-capture-panel"); } catch(err){ /* ignore */ }
+  if(old && old.parentNode) old.parentNode.removeChild(old);
+
+  var panel, status, actions;
+  try {
+    panel = el("div",
+      "position:fixed;top:12px;left:12px;right:12px;z-index:2147483647;" +
+      "max-width:560px;margin:0 auto;background:#ffffff;color:#12242f;" +
+      "border:2px solid #0e7c66;border-radius:14px;padding:16px 18px;" +
+      "box-shadow:0 12px 40px rgba(0,0,0,.35);" +
+      "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;" +
+      "font-size:15px;line-height:1.5;max-height:calc(100vh - 24px);overflow:auto;");
+    panel.id = "mvf-capture-panel";
+    panel.appendChild(el("div",
+      "font-size:19px;font-weight:800;color:#0b2a4a;margin:0 0 6px;",
+      "Export my ManVFat data"));
+    status = el("p", "margin:0 0 10px;", "Reading this page…");
+    panel.appendChild(status);
+    actions = el("div", "display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 4px;");
+    panel.appendChild(actions);
+    (document.body || document.documentElement).appendChild(panel);
+  } catch(err){
+    /* Last resort: the simplest possible in-page message, then the
+       page title, so the failure is never silent. */
     try {
-      if(!store) return;
-      for(var i = 0; i < store.length; i++){
-        var v = store.getItem(store.key(i));
-        if(v && v.length < 2000000 && /weight/i.test(v)){
-          var extra = {profile:core.blankProfile(), entries:[]};
-          core.parseJSONText(v, extra);
-          extra.entries.forEach(function(e){ found.entries.push(e); });
-          core.mergeProfile(found.profile, extra.profile);
+      var d = document.createElement("div");
+      d.textContent = "Export my ManVFat data could not start on this page: " +
+        msg(err) + " Try the paste method on the export tool page instead.";
+      d.style.cssText = "position:fixed;top:12px;left:12px;right:12px;" +
+        "z-index:2147483647;background:#fdecec;color:#8a1f1f;" +
+        "border:2px solid #8a1f1f;border-radius:12px;padding:14px 16px;" +
+        "font-family:sans-serif;font-size:15px;";
+      document.documentElement.appendChild(d);
+    } catch(err2){
+      try { document.title = "Export my ManVFat data could not start: " + msg(err); }
+      catch(err3){ /* nothing else we can do */ }
+    }
+    return;
+  }
+
+  function close(){
+    if(panel.parentNode) panel.parentNode.removeChild(panel);
+  }
+  function btn(label, primary, handler){
+    var b = el("button",
+      "min-height:48px;padding:10px 16px;border-radius:10px;" +
+      "border:1px solid #0e7c66;font-size:15px;font-weight:700;" +
+      "cursor:pointer;font-family:inherit;" +
+      (primary ? "background:#0e7c66;color:#ffffff;"
+               : "background:#ffffff;color:#0a5f4f;"),
+      label);
+    b.type = "button";
+    b.addEventListener("click", handler);
+    actions.appendChild(b);
+    return b;
+  }
+
+  setTimeout(function(){
+    try { capture(); }
+    catch(err){
+      status.textContent = "Something went wrong reading this page (" + msg(err) +
+        "). Try the paste method on the export tool page instead.";
+      btn("Close", false, close);
+    }
+  }, 30);
+
+  function capture(){
+    var text = "";
+    try { text = (document.body && document.body.innerText) || ""; } catch(err){ /* fall through */ }
+    if(!text && document.body) text = document.body.textContent || "";
+    text = String(text).slice(0, 600000);
+
+    var htmlParts = [], htmlLen = 0, tableCount = 0;
+    if(document.querySelectorAll){
+      var tables = document.querySelectorAll("table");
+      tableCount = tables.length;
+      for(var i = 0; i < tables.length && htmlLen < 800000; i++){
+        var th = tables[i].outerHTML || "";
+        htmlParts.push(th); htmlLen += th.length;
+      }
+      var tagged = document.querySelectorAll(
+        "[data-props],[data-chart],[data-weigh-ins],[data-history]");
+      for(var j = 0; j < tagged.length && htmlLen < 800000; j++){
+        var dh = tagged[j].outerHTML || "";
+        htmlParts.push(dh); htmlLen += dh.length;
+      }
+    }
+
+    var dataParts = [];
+    if(document.querySelectorAll){
+      var scripts = document.querySelectorAll("script");
+      for(var k = 0; k < scripts.length; k++){
+        var st = scripts[k].textContent || "";
+        if(st && /weight/i.test(st)) dataParts.push(st.slice(0, 1500000));
+      }
+    }
+    var stores = [];
+    try { stores.push(window.localStorage); } catch(err){ /* blocked */ }
+    try { stores.push(window.sessionStorage); } catch(err){ /* blocked */ }
+    stores.forEach(function(store){
+      try {
+        if(!store) return;
+        for(var i = 0; i < store.length; i++){
+          var v = store.getItem(store.key(i));
+          if(v && /weight/i.test(v)) dataParts.push(String(v).slice(0, 1500000));
         }
-      }
-    } catch(err){ /* storage unavailable; the page itself was enough */ }
-  });
-  var profile = found.profile;
-  var entries = core.mergeEntries(found.entries);
-  if(!entries.length) entries = [core.blankEntry()];
+      } catch(err){ /* storage unavailable; the page itself may be enough */ }
+    });
 
-  function esc(s){
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
+    var captureText =
+      MARK + "START===\n" +
+      "Page: " + (document.title || "") + "\n" +
+      "Captured: " + new Date().toISOString() + "\n" +
+      MARK + "TEXT===\n" + text + "\n" +
+      MARK + "HTML===\n" + htmlParts.join("\n") + "\n" +
+      MARK + "DATA===\n" + dataParts.join("\n" + MARK + "DATA===\n") + "\n" +
+      MARK + "END===\n";
 
-  var overlay = document.createElement("div");
-  overlay.id = "mvf-export-overlay";
-  overlay.setAttribute("style",
-    "position:fixed;inset:0;z-index:2147483647;background:rgba(6,26,40,.62);" +
-    "overflow:auto;padding:18px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;");
-  document.body.appendChild(overlay);
-
-  var CSS =
-    "#mvf-export-overlay .mvfx-panel{max-width:880px;margin:0 auto;background:#fff;color:#12242f;" +
-    "border-radius:16px;padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.35);font-size:15px;line-height:1.5}" +
-    "#mvf-export-overlay h2{margin:0 0 6px;font-size:22px;color:#0b2a4a}" +
-    "#mvf-export-overlay h3{margin:18px 0 8px;font-size:16px;color:#0b2a4a}" +
-    "#mvf-export-overlay p{margin:0 0 10px}" +
-    "#mvf-export-overlay .mvfx-hint{color:#4c6472;font-size:13.5px}" +
-    "#mvf-export-overlay label{display:block;font-size:12.5px;font-weight:700;color:#4c6472;margin:0 0 10px}" +
-    "#mvf-export-overlay input,#mvf-export-overlay select{display:block;width:100%;min-height:40px;" +
-    "margin-top:3px;padding:7px 9px;border:1px solid #c9d8df;border-radius:9px;background:#fff;" +
-    "color:#12242f;font-size:15px;font-family:inherit;box-sizing:border-box}" +
-    "#mvf-export-overlay .mvfx-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:0 12px}" +
-    "#mvf-export-overlay .mvfx-grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}" +
-    "#mvf-export-overlay .mvfx-wide{grid-column:span 2}" +
-    "#mvf-export-overlay .mvfx-entry{border:1px solid #c9d8df;border-radius:12px;padding:12px;margin:0 0 10px}" +
-    "#mvf-export-overlay .mvfx-entry-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}" +
-    "#mvf-export-overlay button{min-height:42px;padding:9px 16px;border-radius:10px;border:1px solid #0e7c66;" +
-    "background:#0e7c66;color:#fff;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}" +
-    "#mvf-export-overlay button.mvfx-ghost{background:#fff;color:#0a5f4f}" +
-    "#mvf-export-overlay button.mvfx-small{min-height:34px;padding:4px 10px;font-size:13px}" +
-    "#mvf-export-overlay button.mvfx-danger{background:#fff;border-color:#c04545;color:#c04545}" +
-    "#mvf-export-overlay .mvfx-row{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}" +
-    "#mvf-export-overlay .mvfx-status{border-radius:10px;padding:11px 13px;margin:12px 0;display:none}" +
-    "#mvf-export-overlay .mvfx-status.show{display:block}" +
-    "#mvf-export-overlay .mvfx-ok{background:#eef6f3;border:1px solid #0e7c66}" +
-    "#mvf-export-overlay .mvfx-warn{background:#fff4e0;border:1px solid #7a4d00;color:#7a4d00}" +
-    "#mvf-export-overlay .mvfx-err{background:#fdecec;border:1px solid #8a1f1f;color:#8a1f1f}" +
-    "#mvf-export-overlay input.mvfx-invalid{border-color:#c04545;outline:2px solid rgba(192,69,69,.35)}" +
-    "@media(max-width:700px){#mvf-export-overlay .mvfx-grid{grid-template-columns:1fr 1fr}" +
-    "#mvf-export-overlay .mvfx-grid2{grid-template-columns:1fr}}";
-
-  function field(label, inner){
-    return "<label>" + label + inner + "</label>";
-  }
-  function textInput(fieldName, value, type, extra){
-    return "<input type=\"" + (type || "text") + "\" data-p=\"" + fieldName +
-      "\" value=\"" + esc(value) + "\" " + (extra || "") + ">";
-  }
-  function entryInput(i, fieldName, value, type, extra){
-    return "<input type=\"" + (type || "text") + "\" data-i=\"" + i + "\" data-f=\"" +
-      fieldName + "\" value=\"" + esc(value) + "\" " + (extra || "") + ">";
-  }
-  function yesNo(i, fieldName, value){
-    return "<select data-i=\"" + i + "\" data-f=\"" + fieldName + "\">" +
-      "<option value=\"no\"" + (value ? "" : " selected") + ">No</option>" +
-      "<option value=\"yes\"" + (value ? " selected" : "") + ">Yes</option></select>";
-  }
-
-  function render(statusMsg, statusKind){
-    var realCount = entries.filter(function(e){ return e.date && e.weight !== ""; }).length;
-    var html = "<style>" + CSS + "</style><div class=\"mvfx-panel\">";
-    html += "<h2>Export my ManVFat data</h2>";
-    if(realCount){
-      html += "<p>Found <strong>" + realCount + " weigh-in" + (realCount === 1 ? "" : "s") +
-        "</strong> on this page. Check them over, fix anything that's wrong, then download " +
-        "the CSV and import it into your Rugby Weigh-In Portal. Nothing is sent anywhere — " +
-        "this all happens in your browser.</p>";
+    if(/weight/i.test(captureText)){
+      status.textContent =
+        "Captured this page: " + text.length.toLocaleString() +
+        " characters of text, " + tableCount + " table(s), and " +
+        dataParts.length + " data block(s) mentioning weight. " +
+        "Now download or copy the capture, go back to the export tool page, " +
+        "and upload it in method 3 (or paste it in method 2). " +
+        "Nothing has been sent anywhere.";
     } else {
-      html += "<p><strong>No weigh-ins found on this page.</strong> Open the ManVFat page that " +
-        "shows your progress / weigh-in history (your weight graph or season table) and click " +
-        "the bookmark again. If your history is split by season, open a season view. " +
-        "You can also type rows in by hand below, or use the paste / saved-page methods " +
-        "on the export tool page.</p>";
+      status.textContent =
+        "This page does not seem to mention weight, so it is probably not your " +
+        "progress / weigh-in history page. Open that page and run the bookmark " +
+        "again. You can still download or copy this capture to check.";
     }
-    html += "<div class=\"mvfx-status" + (statusMsg ? " show mvfx-" + (statusKind || "ok") : "") +
-      "\" id=\"mvfx-status\">" + esc(statusMsg || "") + "</div>";
-
-    html += "<h3>Your profile</h3><p class=\"mvfx-hint\">Name, height, baseline weight and " +
-      "baseline date let the portal set itself up from the file. Fill in anything missing — " +
-      "the tool won't guess.</p><div class=\"mvfx-grid2\">";
-    html += field("Name", textInput("name", profile.name));
-    html += field("Height (cm)", textInput("heightCm", profile.heightCm, "number", "min=\"100\" max=\"250\" step=\"0.1\""));
-    html += field("Club", textInput("club", profile.club));
-    html += field("Team", textInput("team", profile.team));
-    html += field("Baseline weight (kg)", textInput("baselineWeight", profile.baselineWeight, "number", "min=\"30\" max=\"400\" step=\"0.1\""));
-    html += field("Baseline waist (cm, if known)", textInput("baselineWaist", profile.baselineWaist, "number", "min=\"40\" max=\"250\" step=\"0.1\""));
-    html += field("Baseline date", textInput("baselineDate", profile.baselineDate, "date"));
-    html += "</div><div class=\"mvfx-row\"><button type=\"button\" class=\"mvfx-ghost mvfx-small\" " +
-      "id=\"mvfx-earliest\">Use earliest weigh-in as my baseline</button></div>";
-
-    html += "<h3>Weigh-ins (" + entries.length + ")</h3>";
-    entries.forEach(function(e, i){
-      html += "<div class=\"mvfx-entry\"><div class=\"mvfx-entry-head\"><strong>Weigh-in " +
-        (i + 1) + "</strong><button type=\"button\" class=\"mvfx-danger mvfx-small\" " +
-        "data-del=\"" + i + "\">Delete</button></div><div class=\"mvfx-grid\">";
-      html += field("Date", entryInput(i, "date", e.date, "date"));
-      html += field("Weight (kg)", entryInput(i, "weight", e.weight, "number", "min=\"30\" max=\"400\" step=\"0.1\""));
-      html += field("Waist (cm)", entryInput(i, "waist", e.waist, "number", "min=\"40\" max=\"250\" step=\"0.1\""));
-      html += field("Season", entryInput(i, "season", e.season, "text", "placeholder=\"Season 1\""));
-      html += field("Week", entryInput(i, "week", e.week, "number", "min=\"1\" max=\"60\" step=\"1\""));
-      html += field("Hat trick", yesNo(i, "hatTrick", e.hatTrick));
-      html += field("Penalty try", yesNo(i, "penaltyTry", e.penaltyTry));
-      html += field("Club (if different)", entryInput(i, "club", e.club));
-      html += "<label class=\"mvfx-wide\">Achievement" +
-        entryInput(i, "achievement", e.achievement) + "</label>";
-      html += "<label class=\"mvfx-wide\">Note" + entryInput(i, "note", e.note) + "</label>";
-      html += "</div></div>";
-    });
-    html += "<div class=\"mvfx-row\">" +
-      "<button type=\"button\" class=\"mvfx-ghost\" id=\"mvfx-add\">+ Add a weigh-in by hand</button>" +
-      "<button type=\"button\" id=\"mvfx-download\">Download CSV</button>" +
-      "<button type=\"button\" class=\"mvfx-ghost\" id=\"mvfx-close\">Close</button></div>";
-    html += "<p class=\"mvfx-hint\">Then open your Rugby Weigh-In Portal, choose Import CSV, " +
-      "and pick <strong>manvfat-weigh-ins.csv</strong>.</p></div>";
-    overlay.innerHTML = html;
-    bind();
+    btn("Download capture file", true, function(){ download(captureText); });
+    btn("Copy capture", false, function(){ copy(captureText); });
+    btn("Close", false, close);
   }
 
-  function syncFromInputs(){
-    var pInputs = overlay.querySelectorAll("[data-p]");
-    for(var i = 0; i < pInputs.length; i++)
-      profile[pInputs[i].getAttribute("data-p")] = pInputs[i].value.trim();
-    var eInputs = overlay.querySelectorAll("[data-i]");
-    for(var j = 0; j < eInputs.length; j++){
-      var idx = +eInputs[j].getAttribute("data-i");
-      var f = eInputs[j].getAttribute("data-f");
-      if(!entries[idx]) continue;
-      if(f === "hatTrick" || f === "penaltyTry") entries[idx][f] = eInputs[j].value === "yes";
-      else entries[idx][f] = eInputs[j].value.trim();
-    }
-  }
-
-  function validate(){
-    syncFromInputs();
-    var problems = [];
-    var usable = entries.filter(function(e){
-      return e.date || e.weight !== "" || e.season || e.week !== "";
-    });
-    usable.forEach(function(e, i){
-      if(!e.date) problems.push("Weigh-in " + (entries.indexOf(e) + 1) + " has no date.");
-      var w = parseFloat(e.weight);
-      if(!(w >= 30 && w <= 400))
-        problems.push("Weigh-in " + (entries.indexOf(e) + 1) + " needs a weight between 30 and 400 kg.");
-    });
-    if(!usable.length) problems.push("There are no weigh-ins to download yet.");
-    return {problems:problems, usable:usable};
-  }
-
-  function bind(){
-    overlay.querySelector("#mvfx-close").addEventListener("click", function(){
-      overlay.parentNode.removeChild(overlay);
-    });
-    overlay.querySelector("#mvfx-add").addEventListener("click", function(){
-      syncFromInputs();
-      var e = core.blankEntry();
-      var last = entries[entries.length - 1];
-      if(last){ e.season = last.season; e.club = last.club; }
-      entries.push(e);
-      render();
-    });
-    overlay.querySelector("#mvfx-earliest").addEventListener("click", function(){
-      syncFromInputs();
-      var dated = entries.filter(function(e){ return e.date && e.weight !== ""; })
-        .sort(function(a, b){ return a.date < b.date ? -1 : 1; });
-      if(!dated.length){ render("Add a dated weigh-in first, then this can use it as your baseline.", "warn"); return; }
-      profile.baselineWeight = dated[0].weight;
-      profile.baselineDate = dated[0].date;
-      if(dated[0].waist !== "") profile.baselineWaist = dated[0].waist;
-      render("Baseline set from your earliest weigh-in (" + dated[0].date + ").", "ok");
-    });
-    var dels = overlay.querySelectorAll("[data-del]");
-    for(var i = 0; i < dels.length; i++){
-      dels[i].addEventListener("click", function(){
-        syncFromInputs();
-        entries.splice(+this.getAttribute("data-del"), 1);
-        if(!entries.length) entries = [core.blankEntry()];
-        render();
-      });
-    }
-    overlay.querySelector("#mvfx-download").addEventListener("click", function(){
-      var v = validate();
-      if(v.problems.length){
-        render(v.problems.slice(0, 4).join(" ") + " Fix or delete those rows, then download again.", "err");
-        return;
-      }
-      var csv = core.buildCSV(profile, v.usable);
-      var blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+  function download(txt){
+    try {
+      var blob = new Blob([txt], {type:"text/plain;charset=utf-8"});
       var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
       a.href = url;
-      a.download = "manvfat-weigh-ins.csv";
-      document.body.appendChild(a);
+      a.download = "manvfat-capture.txt";
+      (document.body || document.documentElement).appendChild(a);
       a.click();
-      document.body.removeChild(a);
+      if(a.parentNode) a.parentNode.removeChild(a);
       setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
-      if(core.profileComplete(profile)){
-        render("Downloaded manvfat-weigh-ins.csv with " + v.usable.length +
-          " weigh-ins and your profile. Import it into your Rugby Weigh-In Portal.", "ok");
-      } else {
-        render("Downloaded manvfat-weigh-ins.csv with " + v.usable.length + " weigh-ins. " +
-          "Your profile details were incomplete, so the file has weigh-ins only — import it " +
-          "into a portal that is already set up, or fill in the profile above and download again.", "warn");
-      }
-    });
+      status.textContent =
+        "Downloaded manvfat-capture.txt. Open the export tool page, upload that " +
+        "file in method 3, check the preview, then download your CSV.";
+    } catch(err){
+      status.textContent =
+        "The download was blocked on this page (" + msg(err) +
+        "). Use “Copy capture” instead, then paste it into method 2 on the " +
+        "export tool page.";
+    }
   }
 
-  render();
+  function copy(txt){
+    function done(){
+      status.textContent =
+        "Capture copied. Open the export tool page and paste it into method 2, " +
+        "check the preview, then download your CSV.";
+    }
+    function fallback(){
+      try {
+        var ta = el("textarea",
+          "position:fixed;top:0;left:0;opacity:0;width:2em;height:2em;");
+        ta.value = txt;
+        panel.appendChild(ta);
+        ta.focus();
+        ta.select();
+        if(ta.setSelectionRange) ta.setSelectionRange(0, txt.length);
+        var ok = document.execCommand("copy");
+        panel.removeChild(ta);
+        if(ok) done();
+        else throw new Error("copy refused");
+      } catch(err){
+        status.textContent =
+          "Copying was blocked on this page (" + msg(err) +
+          "). Use “Download capture file” instead, then upload it in method 3 " +
+          "on the export tool page.";
+      }
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(done, fallback);
+    } else fallback();
+  }
 }
 </script>
 <script>
@@ -1272,11 +1304,13 @@ function mvfBookmarklet(coreFactory){
     box.className = "status" + (msg ? " show " + (kind || "ok") : "");
   }
 
-  /* The bookmarklet is the core + overlay, serialised into one
-     self-contained javascript: URL. No external fetch, so it works
-     whatever the ManVFat page's security policy allows. */
-  var bookmarkletCode = "javascript:(function(){var mvfCore=" + mvfCore.toString() +
-    ";var mvfBookmarklet=" + mvfBookmarklet.toString() + ";mvfBookmarklet(mvfCore);})();";
+  /* The bookmarklet is deliberately tiny: it only captures the page
+     (visible text, tables, weight-mentioning data) into a file or the
+     clipboard, and this page does the extraction. It MUST be
+     percent-encoded: an unencoded javascript: URL is truncated at the
+     first "#" in the code, so the bookmark silently does nothing. */
+  var bookmarkletCode = "javascript:" +
+    encodeURIComponent("(" + mvfCaptureBookmarklet.toString() + ")();");
   $("bookmarkletLink").setAttribute("href", bookmarkletCode);
   $("bookmarkletCode").value = bookmarkletCode;
   $("bookmarkletLink").addEventListener("click", function(ev){
@@ -1286,23 +1320,37 @@ function mvfBookmarklet(coreFactory){
       "while you are on your ManVFat progress page. (If you can't drag it, copy the code " +
       "from “Dragging didn't work?” and make the bookmark by hand.)";
   });
-  $("copyBookmarklet").addEventListener("click", function(){
-    copyText(bookmarkletCode, "Bookmarklet code copied. Paste it as the URL of a new bookmark.");
-  });
+  function copyBookmarkletCode(){
+    copyText(bookmarkletCode,
+      "Bookmarklet code copied. Paste it as the URL of a new bookmark.",
+      function(){
+        $("bookmarkletHint").textContent =
+          "Bookmarklet code copied. Now edit a bookmark, paste the code as its URL " +
+          "(replacing what's there), and save — the Android steps are under " +
+          "“Dragging didn't work, or you're on Android?” below.";
+      });
+  }
+  $("copyBookmarklet").addEventListener("click", copyBookmarkletCode);
+  $("copyBookmarklet2").addEventListener("click", copyBookmarkletCode);
 
-  function copyText(text, okMsg){
+  function copyText(text, okMsg, onOk){
+    function done(){ setStatus(okMsg, "ok"); if(onOk) onOk(); }
     function fallback(){
       var ta = document.createElement("textarea");
       ta.value = text;
       ta.style.position = "fixed"; ta.style.opacity = "0";
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand("copy"); setStatus(okMsg, "ok"); }
-      catch(err){ setStatus("Copying didn't work in this browser — select the text and copy it by hand.", "warn"); }
+      try {
+        if(!document.execCommand("copy")) throw new Error("copy refused");
+        done();
+      } catch(err){
+        setStatus("Copying didn't work in this browser — select the text and copy it by hand.", "warn");
+      }
       document.body.removeChild(ta);
     }
     if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(function(){ setStatus(okMsg, "ok"); }, fallback);
+      navigator.clipboard.writeText(text).then(done, fallback);
     } else fallback();
   }
 
@@ -1488,19 +1536,26 @@ function mvfBookmarklet(coreFactory){
         (before ? " and merged them with the " + before + " already here" : "") +
         ". Check the preview below, fix anything that's wrong, then download the CSV.", "ok");
     } else {
-      setStatus(sourceLabel + ": no weigh-ins found. Make sure you copied or saved the page " +
-        "showing your weigh-in history or season table — or add rows by hand below.", "warn");
+      setStatus(sourceLabel + ": no weigh-ins found. Make sure you captured, copied or saved " +
+        "the page showing your weigh-in history or season table — or add rows by hand below.", "warn");
     }
     $("previewSection").scrollIntoView({behavior:"smooth"});
+  }
+
+  function parseHtmlDoc(html){
+    return new DOMParser().parseFromString(html, "text/html");
   }
 
   $("parsePaste").addEventListener("click", function(){
     var text = $("pasteBox").value;
     if(!text.trim()){
-      setStatus("Paste some text from your ManVFat portal first — or try the example.", "warn");
+      setStatus("Paste a bookmarklet capture or some text from your ManVFat portal first — or try the example.", "warn");
       return;
     }
-    acceptResult(core.parseText(text), "Pasted text");
+    if(core.isCapture(text))
+      acceptResult(core.parseCapture(text, parseHtmlDoc), "Pasted capture");
+    else
+      acceptResult(core.parseText(text), "Pasted text");
   });
 
   var EXAMPLE_TEXT = [
@@ -1530,14 +1585,21 @@ function mvfBookmarklet(coreFactory){
   $("parseUpload").addEventListener("click", function(){
     var file = $("uploadFile").files && $("uploadFile").files[0];
     if(!file){
-      setStatus("Choose a saved ManVFat page (.html file) first.", "warn");
+      setStatus("Choose a capture file (manvfat-capture.txt) or a saved ManVFat page first.", "warn");
       return;
     }
     var reader = new FileReader();
     reader.onload = function(){
-      var html = String(reader.result || "");
-      var doc = new DOMParser().parseFromString(html, "text/html");
-      acceptResult(core.parseDocument(doc), "Saved page “" + file.name + "”");
+      var content = String(reader.result || "");
+      if(core.isCapture(content)){
+        acceptResult(core.parseCapture(content, parseHtmlDoc),
+          "Capture file “" + file.name + "”");
+      } else if(/<\s*(html|body|table|div|script)\b/i.test(content)){
+        acceptResult(core.parseDocument(parseHtmlDoc(content)),
+          "Saved page “" + file.name + "”");
+      } else {
+        acceptResult(core.parseText(content), "File “" + file.name + "”");
+      }
     };
     reader.onerror = function(){
       setStatus("That file couldn't be read. Try saving the portal page again.", "err");

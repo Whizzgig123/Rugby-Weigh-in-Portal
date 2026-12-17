@@ -2189,6 +2189,9 @@ function bind(d){
       var firstNew = rows.length;
       for(var i=0;i<count;i++) rows.push(nextBackfillRow(rows[rows.length-1]));
       ui.backfillRows = rows;
+      // Rows already captured above; render() must not re-capture the old
+      // form, or it would overwrite the newly added rows before drawing.
+      ui.skipBackfillCapture = true;
       render();
       var rowEls = document.querySelectorAll("#backfillForm .bf-row");
       var target = rowEls[firstNew] && rowEls[firstNew].querySelector('[name="weight"]');
@@ -2210,7 +2213,9 @@ function bind(d){
         var rows = captureBackfillRows() || [];
         rows.splice(parseInt(btn.getAttribute("data-bf-remove"), 10), 1);
         ui.backfillRows = rows.length ? rows : null;
-        if(!rows.length) ui.skipBackfillCapture = true;
+        // As above: don't let render() re-capture the old form and undo
+        // the removal.
+        ui.skipBackfillCapture = true;
         render();
         var el = document.getElementById("backfill");
         if(el) el.scrollIntoView({block:"nearest"});
