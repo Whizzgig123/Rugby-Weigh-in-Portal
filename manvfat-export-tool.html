@@ -1,0 +1,1553 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>ManVFat Data Export Tool</title>
+<style>
+  :root{
+    --bg:#e9f1f4; --card:#ffffff; --ink:#12242f; --muted:#4c6472;
+    --navy:#0b2a4a; --teal:#0e7c66; --teal-dark:#0a5f4f;
+    --line:#c9d8df; --soft:#eef6f3; --warn-bg:#fff4e0; --warn-ink:#7a4d00;
+    --err-bg:#fdecec; --err-ink:#8a1f1f; --input-bg:#ffffff;
+    --radius:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0a1a26; --card:#122936; --ink:#e8f2f6; --muted:#a7bfcc;
+      --navy:#7db8e8; --teal:#2fbf9f; --teal-dark:#5fd6ba;
+      --line:#2a4657; --soft:#14352e; --warn-bg:#3d2f10; --warn-ink:#ffd98a;
+      --err-bg:#3d1616; --err-ink:#ffb3b3; --input-bg:#0d2231;
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} *{transition:none!important} }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    line-height:1.55; font-size:16px;
+    padding-bottom:max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  .wrap{max-width:920px; margin:0 auto; padding:20px 16px 64px}
+  h1{font-size:1.9rem; line-height:1.2; margin:6px 0 8px; color:var(--navy)}
+  h2{font-size:1.3rem; margin:0 0 10px; color:var(--navy)}
+  h3{font-size:1.05rem; margin:18px 0 6px; color:var(--navy)}
+  p{margin:0 0 12px}
+  .lede{font-size:1.08rem; color:var(--muted); max-width:44em}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    padding:22px; margin:20px 0;
+  }
+  .badge{
+    display:inline-block; background:var(--soft); color:var(--teal-dark);
+    border:1px solid var(--teal); border-radius:999px; padding:2px 12px;
+    font-size:.82rem; font-weight:700; letter-spacing:.02em; margin-bottom:10px;
+  }
+  .privacy{
+    background:var(--soft); border:1px solid var(--teal); border-radius:12px;
+    padding:14px 16px; margin:16px 0 4px;
+  }
+  .privacy p{margin:0}
+  ol.steps{margin:10px 0 14px; padding-left:1.4em}
+  ol.steps li{margin:0 0 8px}
+  ul.plain{margin:8px 0 14px; padding-left:1.3em}
+  ul.plain li{margin:0 0 6px}
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    min-height:44px; padding:10px 18px; border-radius:12px; border:1px solid var(--teal);
+    background:var(--teal); color:#fff; font-size:1rem; font-weight:700;
+    cursor:pointer; text-decoration:none; font-family:inherit;
+  }
+  @media (prefers-color-scheme: dark){ .btn{color:#06231c} }
+  .btn:hover{background:var(--teal-dark)}
+  .btn.ghost{background:transparent; color:var(--teal-dark)}
+  .btn.ghost:hover{background:var(--soft)}
+  .btn.small{min-height:38px; padding:6px 12px; font-size:.92rem}
+  .btn.danger{border-color:#c04545; background:transparent; color:#c04545}
+  .btn-row{display:flex; flex-wrap:wrap; gap:10px; margin:14px 0}
+  .bookmarklet{
+    display:inline-flex; align-items:center; min-height:52px; padding:12px 22px;
+    border-radius:12px; background:#0b2a4a; color:#fff; font-weight:800;
+    font-size:1.05rem; text-decoration:none; cursor:grab; border:2px dashed rgba(255,255,255,.55);
+  }
+  .bookmarklet:active{cursor:grabbing}
+  label.field{display:block; margin:0 0 12px; font-weight:600; font-size:.92rem}
+  label.field span{display:block; margin-bottom:4px; color:var(--muted); font-weight:600}
+  input[type="text"],input[type="number"],input[type="date"],select,textarea{
+    width:100%; min-height:44px; padding:9px 11px; border:1px solid var(--line);
+    border-radius:10px; background:var(--input-bg); color:var(--ink);
+    font-size:1rem; font-family:inherit;
+  }
+  textarea{min-height:150px; resize:vertical; line-height:1.45}
+  textarea.code{min-height:96px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.78rem}
+  input.invalid{border-color:#c04545; outline:2px solid rgba(192,69,69,.35)}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:0 16px}
+  @media (max-width:640px){ .grid2{grid-template-columns:1fr} }
+  .hint{color:var(--muted); font-size:.92rem}
+  .status{border-radius:12px; padding:12px 14px; margin:14px 0; display:none}
+  .status.show{display:block}
+  .status.ok{background:var(--soft); border:1px solid var(--teal)}
+  .status.warn{background:var(--warn-bg); border:1px solid var(--warn-ink); color:var(--warn-ink)}
+  .status.err{background:var(--err-bg); border:1px solid var(--err-ink); color:var(--err-ink)}
+  .entry{
+    border:1px solid var(--line); border-radius:12px; padding:14px; margin:0 0 12px;
+  }
+  .entry-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:10px}
+  .entry-head strong{color:var(--navy)}
+  .entry-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:0 12px}
+  .entry-grid .wide{grid-column:span 2}
+  @media (max-width:720px){
+    .entry-grid{grid-template-columns:1fr 1fr}
+    .entry-grid .wide{grid-column:span 2}
+  }
+  details{margin:14px 0}
+  summary{cursor:pointer; font-weight:700; color:var(--navy); padding:8px 0; min-height:36px}
+  pre.csv{
+    background:var(--input-bg); border:1px solid var(--line); border-radius:10px;
+    padding:12px; font-size:.78rem; line-height:1.5; white-space:pre-wrap; word-break:break-all;
+  }
+  .method-num{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:30px; height:30px; border-radius:50%; background:var(--teal); color:#fff;
+    font-weight:800; margin-right:10px; vertical-align:-8px; font-size:.95rem;
+  }
+  @media (prefers-color-scheme: dark){ .method-num{color:#06231c} }
+  input[type="file"]{font-size:1rem; padding:10px 0; min-height:44px; max-width:100%}
+  footer{color:var(--muted); font-size:.92rem; margin-top:28px}
+  kbd{
+    background:var(--soft); border:1px solid var(--line); border-bottom-width:2px;
+    border-radius:6px; padding:1px 7px; font-family:inherit; font-size:.9em;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <span class="badge">For ManVFat members keeping their own record</span>
+  <h1>Download your ManVFat weigh-in history</h1>
+  <p class="lede">This tool reads your weigh-in history from the ManVFat Player Portal page
+  you are already logged into, and turns it into a CSV file that the Rugby Weigh-In Portal
+  can import — profile, seasons, weigh-ins, hat tricks and penalty tries included.</p>
+
+  <div class="privacy">
+    <p><strong>Your data stays yours.</strong> There is no account, no password and no server.
+    Nothing you paste, upload or extract is sent anywhere — everything happens inside your
+    own browser, and the only file produced is the CSV you download. Only ever use this on
+    your own ManVFat account and your own data.</p>
+  </div>
+
+  <section class="card" id="method-bookmarklet">
+    <h2><span class="method-num">1</span>The bookmarklet <span class="hint">(easiest on a computer)</span></h2>
+    <p>A bookmarklet is a bookmark that runs a small tool on the page you are looking at.
+    You log into ManVFat yourself as normal; the tool then reads the weigh-in history
+    shown on that page and offers you a CSV download. It never sees your password.</p>
+
+    <h3>Set it up once</h3>
+    <ol class="steps">
+      <li>Make sure your browser's bookmarks bar is showing
+        (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on Windows, <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on a Mac).</li>
+      <li>Drag this button up onto your bookmarks bar:</li>
+    </ol>
+    <p><a class="bookmarklet" id="bookmarkletLink" href="#" title="Drag me to your bookmarks bar">⬇ Export my ManVFat data</a></p>
+    <p class="hint" id="bookmarkletHint">Drag it, don't click it here. If dragging doesn't work,
+    use the copy-and-paste code below instead.</p>
+
+    <details>
+      <summary>Dragging didn't work? Copy the code and make the bookmark by hand</summary>
+      <ol class="steps">
+        <li>Copy the code in the box below.</li>
+        <li>In Chrome or Edge: right-click the bookmarks bar → <strong>Add page…</strong>
+          In Firefox: right-click the bookmarks toolbar → <strong>Add Bookmark…</strong></li>
+        <li>Name it <strong>Export my ManVFat data</strong> and paste the code as the
+          <strong>URL / Location</strong>, replacing anything already there. Save.</li>
+      </ol>
+      <label class="field"><span>Bookmarklet code</span>
+        <textarea class="code" id="bookmarkletCode" readonly spellcheck="false"></textarea>
+      </label>
+      <div class="btn-row">
+        <button class="btn ghost small" type="button" id="copyBookmarklet">Copy the code</button>
+      </div>
+    </details>
+
+    <h3>Use it on ManVFat</h3>
+    <ol class="steps">
+      <li>Log into the ManVFat Player Portal as normal.</li>
+      <li>Open the page that shows your progress / weigh-in history — the one with your
+        weight graph or season table. If your history is split over pages or seasons,
+        open the fullest view you can find.</li>
+      <li>Click <strong>Export my ManVFat data</strong> in your bookmarks bar.</li>
+      <li>A panel appears over the page with everything it found. Check it over, fix
+        anything that's wrong, fill in your profile details, then click
+        <strong>Download CSV</strong>.</li>
+      <li>If it says it found nothing, you are probably on the wrong page — open the page
+        showing your weigh-in history or graph and click the bookmark again. Methods 2
+        and 3 below also work.</li>
+    </ol>
+    <p class="hint"><strong>On a phone</strong> bookmarklets are fiddly to install. It is
+    usually easier to use a computer for method 1, or use the paste / saved-page methods
+    below, which work fine on a phone.</p>
+  </section>
+
+  <section class="card" id="method-paste">
+    <h2><span class="method-num">2</span>Paste your portal page</h2>
+    <p>Open your ManVFat progress page, select the text showing your weigh-ins
+    (or press <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Cmd</kbd>+<kbd>A</kbd> to select the whole page,
+    then copy), and paste it here. Dates, weights, seasons, weeks, hat tricks and penalty
+    tries are picked out for you to check.</p>
+    <label class="field"><span>Pasted text from your ManVFat portal</span>
+      <textarea id="pasteBox" placeholder="Paste here — for example a season table with dates and weights…" spellcheck="false"></textarea>
+    </label>
+    <div class="btn-row">
+      <button class="btn" type="button" id="parsePaste">Read pasted text</button>
+      <button class="btn ghost" type="button" id="tryExample">Try with example text</button>
+    </div>
+    <p class="hint">The example uses made-up data so you can see how it works before using your own.</p>
+  </section>
+
+  <section class="card" id="method-upload">
+    <h2><span class="method-num">3</span>Upload a saved portal page</h2>
+    <p>On your ManVFat progress page, save the page to your device
+    (<kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Cmd</kbd>+<kbd>S</kbd>, or your browser's
+    “Save page” option), then choose that saved HTML file here. It is read on your
+    device only — it is not uploaded anywhere.</p>
+    <label class="field"><span>Saved ManVFat page (.html file)</span>
+      <input type="file" id="uploadFile" accept=".html,.htm,text/html">
+    </label>
+    <div class="btn-row">
+      <button class="btn" type="button" id="parseUpload">Read saved page</button>
+    </div>
+  </section>
+
+  <section class="card" id="previewSection">
+    <h2>Check it, fix it, download it</h2>
+    <p>Whatever method you used, what was found appears here. Everything is editable —
+    correct any season, week or flag, delete anything that shouldn't be there, and add
+    rows by hand for anything that was missed. Nothing is downloaded until you say so.</p>
+
+    <div class="status" id="statusBox" role="status" aria-live="polite"></div>
+
+    <h3>Your profile</h3>
+    <p class="hint">The portal needs your name, height, baseline weight and baseline date to
+    set itself up from the file. Fill in anything the tool couldn't read from the page —
+    it won't guess these for you.</p>
+    <div class="grid2">
+      <label class="field"><span>Name</span><input type="text" id="pName" autocomplete="name"></label>
+      <label class="field"><span>Height (cm)</span><input type="number" id="pHeight" min="100" max="250" step="0.1" inputmode="decimal"></label>
+      <label class="field"><span>Club</span><input type="text" id="pClub"></label>
+      <label class="field"><span>Team</span><input type="text" id="pTeam"></label>
+      <label class="field"><span>Baseline weight (kg)</span><input type="number" id="pBaseWeight" min="30" max="400" step="0.1" inputmode="decimal"></label>
+      <label class="field"><span>Baseline waist (cm, if known)</span><input type="number" id="pBaseWaist" min="40" max="250" step="0.1" inputmode="decimal"></label>
+      <label class="field"><span>Baseline date</span><input type="date" id="pBaseDate"></label>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost small" type="button" id="useEarliest">Use earliest weigh-in as my baseline</button>
+    </div>
+
+    <h3>Weigh-ins <span class="hint" id="entryCount"></span></h3>
+    <div id="entryList"></div>
+    <div class="btn-row">
+      <button class="btn ghost" type="button" id="addRow">+ Add a weigh-in by hand</button>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn" type="button" id="downloadCsv">Download CSV</button>
+      <button class="btn ghost" type="button" id="copyCsv">Copy CSV instead</button>
+    </div>
+
+    <details>
+      <summary>Preview the CSV file contents</summary>
+      <pre class="csv" id="csvPreview"></pre>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Then import it into your portal</h2>
+    <ol class="steps">
+      <li>Open your Rugby Weigh-In Portal.</li>
+      <li>Choose <strong>Import CSV</strong> (on the opening screen, or in the Data section).</li>
+      <li>Pick the file you just downloaded — <strong>manvfat-weigh-ins.csv</strong>.</li>
+      <li>The portal shows what is in the file. If you already have a portal set up, choose
+        <strong>Merge weigh-ins</strong> to add these to it, or <strong>Replace everything</strong>
+        to start from this file.</li>
+      <li>Check your chart and season tables, then export a backup CSV from the portal and
+        keep it somewhere safe.</li>
+    </ol>
+    <h3>Good to know</h3>
+    <ul class="plain">
+      <li>Dates are read the UK way (day/month/year) and written to the CSV as
+        <strong>yyyy-mm-dd</strong>.</li>
+      <li>If your portal only shows one season at a time, run the tool once per season and
+        merge each file in, or paste each season's text in turn and add the rows together
+        here before downloading.</li>
+      <li>Weights shown in stones and pounds are converted to kilograms.</li>
+      <li>Always glance through the preview before downloading — the tool reads the page as
+        best it can, but you know your own record best.</li>
+      <li>This is an unofficial helper made for members keeping their own record. It only
+        reads pages you open yourself, while you are logged in.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p>Works entirely in your browser — save this page and it works offline too.</p>
+  </footer>
+</div>
+<script>
+/* ================================================================
+   ManVFat Data Export Tool
+   Everything runs in the browser. The extraction core below is
+   self-contained so it can also run, unchanged, inside the
+   bookmarklet on the ManVFat page the user is already viewing.
+   ================================================================ */
+
+/* ---------- extraction core (no external references) ---------- */
+function mvfCore(){
+  var MONTHS = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,sept:9,oct:10,nov:11,dec:12};
+  var COLUMNS = ["type","date","weight_kg","waist_cm","season","week","hat_trick","penalty_try",
+    "achievement","note","name","club","team","height_cm","baseline_weight_kg","baseline_waist_cm",
+    "baseline_date","season_start_date","season_length_weeks","no_play_week","no_play_reason",
+    "no_play_note","season_club"];
+
+  function pad(n){ return (n < 10 ? "0" : "") + n; }
+  function isoDate(y, m, d){
+    y = +y; m = +m; d = +d;
+    if(!(y >= 1990 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    if(dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+    return y + "-" + pad(m) + "-" + pad(d);
+  }
+  function addDays(iso, days){
+    var p = iso.split("-");
+    var dt = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + days));
+    return dt.getUTCFullYear() + "-" + pad(dt.getUTCMonth() + 1) + "-" + pad(dt.getUTCDate());
+  }
+  function num(v){
+    if(v == null) return null;
+    if(typeof v === "number") return isFinite(v) ? v : null;
+    var s = String(v).replace(/,/g, "").trim();
+    if(s === "") return null;
+    var n = parseFloat(s);
+    return isFinite(n) ? n : null;
+  }
+  function round1(n){ return Math.round(n * 10) / 10; }
+
+  /* Find the first date in a piece of text. UK interpretation:
+     03/04/2026 is 3 April. Returns {iso, text, index} or null. */
+  function findDate(text){
+    if(!text) return null;
+    var m, iso;
+    // ISO yyyy-mm-dd (optionally a datetime)
+    m = /\b(20\d{2})-(\d{1,2})-(\d{1,2})(?:[T ]\d{1,2}:\d{2}(?::\d{2})?)?\b/.exec(text);
+    if(m && (iso = isoDate(m[1], m[2], m[3]))) return {iso:iso, text:m[0], index:m.index};
+    // 30 Sep 2026 / 30th September 2026
+    m = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s*,?\s*(20\d{2})\b/i.exec(text);
+    if(m && (iso = isoDate(m[3], MONTHS[m[2].slice(0,3).toLowerCase()], m[1])))
+      return {iso:iso, text:m[0], index:m.index};
+    // Sep 30, 2026 / September 30 2026
+    m = /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(20\d{2})\b/i.exec(text);
+    if(m && (iso = isoDate(m[3], MONTHS[m[1].slice(0,3).toLowerCase()], m[2])))
+      return {iso:iso, text:m[0], index:m.index};
+    // UK numeric dd/mm/yyyy, dd-mm-yyyy, dd.mm.yyyy (2-digit year allowed)
+    m = /\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})\b/.exec(text);
+    if(m){
+      var y = +m[3]; if(y < 100) y += 2000;
+      iso = isoDate(y, m[2], m[1]);
+      if(iso) return {iso:iso, text:m[0], index:m.index};
+    }
+    // 30 Sep (no year): assume the most recent such date that is not
+    // in the future — weigh-ins are in the past.
+    m = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b(?!\.?\s*,?\s*20\d{2})/i.exec(text);
+    if(m){
+      var now = new Date();
+      iso = isoDate(now.getFullYear(), MONTHS[m[2].slice(0,3).toLowerCase()], m[1]);
+      if(iso){
+        var today = isoDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+        if(iso > addDays(today, 14)) iso = isoDate(now.getFullYear() - 1, MONTHS[m[2].slice(0,3).toLowerCase()], m[1]);
+        if(iso) return {iso:iso, text:m[0], index:m.index};
+      }
+    }
+    return null;
+  }
+  function parseDateValue(v){
+    if(v == null) return null;
+    if(typeof v === "number"){
+      // epoch seconds or milliseconds
+      var ms = v > 1e12 ? v : (v > 1e9 ? v * 1000 : null);
+      if(ms){
+        var dt = new Date(ms);
+        return isoDate(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+      }
+      return null;
+    }
+    var f = findDate(String(v));
+    return f ? f.iso : null;
+  }
+
+  /* Find a body weight in text. Prefers an explicit kg value that is
+     not a change ("-1.2kg", "lost 1.2kg", "target 90kg"), then
+     stones/pounds, then a bare plausible number. */
+  function findWeight(text){
+    if(!text) return null;
+    var re = /([+\-−])?(\d{2,3}(?:\.\d+)?)\s*kg\b/gi, m;
+    while((m = re.exec(text)) !== null){
+      if(m[1]) continue; // a signed change like -1.2kg, not a weight
+      var v = parseFloat(m[2]);
+      if(v < 40 || v > 300) continue;
+      var before = text.slice(Math.max(0, m.index - 22), m.index);
+      if(/(lost|loss|gained|gain|change|down|up|target|goal|to lose|remaining)\W{0,14}$/i.test(before)) continue;
+      return v;
+    }
+    // stones and pounds, e.g. 20st 7lb / 20 stone 7
+    m = /\b(\d{1,2})\s*(?:st|stone)s?\b\s*(?:(\d{1,2}(?:\.\d+)?)\s*(?:lb|lbs|pounds?)?)?/i.exec(text);
+    if(m){
+      var kg = (+m[1] * 14 + (m[2] ? +m[2] : 0)) * 0.45359237;
+      if(kg >= 40 && kg <= 300) return round1(kg);
+    }
+    // bare number: strip dates, season/week numbers, cm values,
+    // BMI, percentages and years, then take the first plausible value
+    var s = " " + text + " ";
+    var d = findDate(s);
+    if(d) s = s.replace(d.text, " ");
+    s = s.replace(/\b(?:season|week|wk)\s*\d{1,2}\b/gi, " ")
+         .replace(/\d{2,3}(?:\.\d+)?\s*cm\b/gi, " ")
+         .replace(/\bbmi\W{0,8}\d{1,2}(?:\.\d+)?/gi, " ")
+         .replace(/\d+(?:\.\d+)?\s*%/g, " ")
+         .replace(/\b20\d{2}\b/g, " ");
+    var re2 = /([+\-−])?(\d{2,3}(?:\.\d+)?)/g;
+    while((m = re2.exec(s)) !== null){
+      if(m[1]) continue; // a change, not a weight
+      var v2 = parseFloat(m[2]);
+      if(v2 >= 40 && v2 <= 300) return v2;
+    }
+    return null;
+  }
+
+  function findWaist(text){
+    if(!text) return null;
+    var m = /waist\W{0,14}(\d{2,3}(?:\.\d+)?)\s*(cm|in(?:ch(?:es)?)?|")?/i.exec(text);
+    if(m){
+      var v = parseFloat(m[1]);
+      if(m[2] && /in|"/.test(m[2])) v = round1(v * 2.54);
+      if(v >= 40 && v <= 250) return v;
+    }
+    return null;
+  }
+  function findCmValue(text){
+    // a cm measurement on a weigh-in line is almost always the waist
+    var m = /(\d{2,3}(?:\.\d+)?)\s*cm\b/i.exec(text || "");
+    if(m){
+      var v = parseFloat(m[1]);
+      if(v >= 50 && v <= 220) return v;
+    }
+    return null;
+  }
+  function seasonLabel(v){
+    if(v == null || v === "") return "";
+    if(typeof v === "number") return "Season " + v;
+    var s = String(v).trim();
+    var m = /season\s*(\d{1,2})\b/i.exec(s);
+    if(m) return "Season " + (+m[1]);
+    if(/^\d{1,2}$/.test(s)) return "Season " + (+s);
+    return s;
+  }
+  function weekValue(v){
+    if(v == null || v === "") return null;
+    if(typeof v === "number") return (v >= 1 && v <= 60) ? Math.round(v) : null;
+    var m = /(?:week|wk)\s*(\d{1,2})\b/i.exec(String(v)) || /^\s*(\d{1,2})\s*$/.exec(String(v));
+    if(m){ var w = +m[1]; return (w >= 1 && w <= 60) ? w : null; }
+    return null;
+  }
+  function truthy(v){
+    if(v === true) return true;
+    if(typeof v === "number") return v !== 0;
+    return /^(yes|y|true|1|✓|✔)$/i.test(String(v == null ? "" : v).trim());
+  }
+  function blankEntry(){
+    return {date:"", weight:"", waist:"", season:"", week:"", hatTrick:false,
+      penaltyTry:false, achievement:"", note:"", club:""};
+  }
+  function blankProfile(){
+    return {name:"", club:"", team:"", heightCm:"", baselineWeight:"",
+      baselineWaist:"", baselineDate:""};
+  }
+
+  /* ---- profile details from labelled text (never invented) ---- */
+  function profileFromLine(line, p){
+    var m;
+    if(!p.name){
+      m = /(?:[Ww]elcome back|[Ww]elcome|[Hh]ello|[Hh]i)[,\s]+([A-Z][a-z'’-]+(?:\s[A-Z][a-z'’-]+){0,2})\b/.exec(line)
+       || /\bname\s*[:\-]\s*([A-Za-z][A-Za-z'’\- ]{1,40})/i.exec(line);
+      if(m){
+        var nm = m[1].trim().replace(/\s+(to|your|the)$/i, "");
+        if(nm && !/^(to|your|the|man ?v ?fat)$/i.test(nm)) p.name = nm;
+      }
+    }
+    if(!p.club){
+      m = /\bclub\s*[:\-]\s*([^,|•·]{2,60})/i.exec(line);
+      if(m) p.club = m[1].trim();
+    }
+    if(!p.team){
+      m = /\bteam\s*[:\-]\s*([^,|•·]{2,60})/i.exec(line);
+      if(m) p.team = m[1].trim();
+    }
+    if(p.heightCm === ""){
+      m = /height\W{0,14}(\d{3}(?:\.\d+)?)\s*cm\b/i.exec(line);
+      if(m && +m[1] >= 100 && +m[1] <= 250) p.heightCm = +m[1];
+      else {
+        m = /height\W{0,14}([12]\.\d{1,2})\s*m\b/i.exec(line);
+        if(m) p.heightCm = Math.round(parseFloat(m[1]) * 100);
+        else {
+          m = /height\W{0,14}(\d)\s*(?:'|ft|feet)\s*(\d{1,2})?\s*(?:"|in|inches)?/i.exec(line);
+          if(m) p.heightCm = Math.round(((+m[1] * 12) + (m[2] ? +m[2] : 0)) * 2.54);
+        }
+      }
+    }
+    if(/\b(baseline|starting|initial|start)\b/i.test(line)){
+      if(p.baselineWeight === ""){
+        m = /(?:baseline|starting|initial|start)(?:\s+weight)?\W{0,16}(\d{2,3}(?:\.\d+)?)\s*kg\b/i.exec(line);
+        if(m && +m[1] >= 40 && +m[1] <= 300) p.baselineWeight = +m[1];
+      }
+      if(p.baselineWaist === ""){
+        var w = findWaist(line);
+        if(w != null) p.baselineWaist = w;
+      }
+      if(!p.baselineDate){
+        var d = findDate(line);
+        if(d) p.baselineDate = d.iso;
+      }
+    }
+  }
+
+  /* ---- plain text (pasted, or a page's visible text) ---- */
+  function parseText(text){
+    var profile = blankProfile();
+    var entries = [];
+    var pending = []; // week + weight but no date yet
+    var lines = String(text || "").split(/\r?\n/);
+    var curSeason = "", curWeek = null;
+    var lastDate = null, lastDateLine = -10;
+
+    for(var i = 0; i < lines.length; i++){
+      var line = lines[i].replace(/\s+/g, " ").trim();
+      if(!line) continue;
+      profileFromLine(line, profile);
+
+      var sm = /\bseason\s*(\d{1,2})\b/i.exec(line);
+      if(sm) curSeason = "Season " + (+sm[1]);
+      var wm = /\b(?:week|wk)\s*(\d{1,2})\b/i.exec(line);
+      var lineWeek = wm ? +wm[1] : null;
+
+      var isBaselineLine = /\b(baseline|starting weight|initial weight)\b/i.test(line);
+      var date = findDate(line);
+      var weight = isBaselineLine ? null : findWeight(line);
+
+      if(date && weight != null){
+        entries.push(makeEntry(date.iso, weight, line, curSeason,
+          lineWeek != null ? lineWeek : curWeek));
+        curWeek = null;
+      } else if(weight != null && lineWeek != null && curSeason){
+        var e = makeEntry("", weight, line, curSeason, lineWeek);
+        pending.push(e);
+        curWeek = null;
+      } else if(weight != null && lastDate && i - lastDateLine <= 1 && !isBaselineLine){
+        entries.push(makeEntry(lastDate, weight, line, curSeason,
+          lineWeek != null ? lineWeek : curWeek));
+        curWeek = null; lastDate = null;
+      } else if(lineWeek != null && !date && weight == null){
+        curWeek = lineWeek; // a "Week 3" heading; next line may hold the weigh-in
+      }
+      if(date && weight == null){ lastDate = date.iso; lastDateLine = i; }
+    }
+
+    // Paragraph-style text with few line breaks: scan date -> weight windows
+    if(entries.length < 3){
+      var flat = String(text || "").replace(/\s+/g, " ");
+      var dateRe = /\b(?:20\d{2}-\d{1,2}-\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s*,?\s*20\d{2}|\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4})\b/gi;
+      var dm;
+      while((dm = dateRe.exec(flat)) !== null){
+        var fd = findDate(dm[0]);
+        if(!fd) continue;
+        var after = flat.slice(dm.index, dm.index + 200);
+        var before = flat.slice(Math.max(0, dm.index - 200), dm.index);
+        if(/\b(baseline|starting)\b[^.]{0,40}$/i.test(before)) continue;
+        var wgt = findWeight(after.slice(dm[0].length));
+        if(wgt == null) continue;
+        var sctx = /\bseason\s*(\d{1,2})\b/i.exec(before + " " + after);
+        var wctx = /\b(?:week|wk)\s*(\d{1,2})\b/i.exec(before + " " + after);
+        entries.push(makeEntry(fd.iso, wgt, after,
+          sctx ? "Season " + (+sctx[1]) : curSeason,
+          wctx ? +wctx[1] : null));
+      }
+    }
+
+    entries = mergeEntries(entries);
+    // Date any pending week-only rows from a dated anchor in the same season
+    pending.forEach(function(pe){
+      var anchor = null;
+      entries.forEach(function(e){
+        if(e.date && e.week !== "" && e.season === pe.season) anchor = e;
+      });
+      if(anchor) pe.date = addDays(anchor.date, (pe.week - anchor.week) * 7);
+      entries.push(pe);
+    });
+    return {profile:profile, entries:mergeEntries(entries)};
+  }
+
+  function makeEntry(dateIso, weight, contextLine, season, week){
+    var e = blankEntry();
+    e.date = dateIso || "";
+    e.weight = weight;
+    var waist = findWaist(contextLine);
+    if(waist == null) waist = findCmValue(contextLine);
+    if(waist != null) e.waist = waist;
+    e.season = season || "";
+    if(week != null) e.week = week;
+    // Flags only count on the weigh-in's own line, and not as a
+    // career total like "Hat tricks: 10"
+    if(/hat\s*-?\s*trick/i.test(contextLine) && !/hat\s*-?\s*tricks?\s*[:\-]?\s*\d/i.test(contextLine))
+      e.hatTrick = true;
+    if(/penalty\s+try/i.test(contextLine) && !/penalty\s+tr(?:y|ies)\s*[:\-]?\s*\d/i.test(contextLine))
+      e.penaltyTry = true;
+    var am = /achievement\s*[:\-]\s*([^,|•·]{2,60})/i.exec(contextLine);
+    if(am) e.achievement = am[1].trim();
+    return e;
+  }
+
+  /* ---- embedded JSON (script tags, __NEXT_DATA__, storage) ---- */
+  var WEIGHT_KEYS = {weight:1, weightkg:1, currentweight:1, weighinweight:1,
+    bodyweight:1, mass:1, weightinkg:1, weighin:1, kg:1};
+  var DATE_KEYS = {date:1, weighindate:1, sessiondate:1, recordedat:1,
+    createdat:1, timestamp:1, weighdate:1, day:1, datetime:1, weighinon:1};
+  function normKey(k){ return String(k).toLowerCase().replace(/[^a-z0-9]/g, ""); }
+
+  function entryFromObject(obj, ctx){
+    var weight = null, date = null, e = blankEntry();
+    e.season = ctx.season || "";
+    if(ctx.week != null) e.week = ctx.week;
+    if(ctx.club) e.club = ctx.club;
+    for(var k in obj){
+      if(!Object.prototype.hasOwnProperty.call(obj, k)) continue;
+      var nk = normKey(k), v = obj[k];
+      if(v == null || typeof v === "object") continue;
+      if(WEIGHT_KEYS[nk] && !/target|baseline|loss|change|goal/.test(nk)){
+        var w = num(v);
+        if(w != null){
+          if(w > 300 && w <= 300000) w = round1(w / 1000); // grams
+          if(w >= 40 && w <= 300) weight = w;
+        }
+      } else if(DATE_KEYS[nk] && !date){
+        date = parseDateValue(v);
+      } else if(nk === "waist" || nk === "waistcm" || nk === "waistmeasurement"){
+        var wst = num(v);
+        if(wst != null && wst >= 40 && wst <= 250) e.waist = wst;
+      } else if(nk === "waistinch" || nk === "waistinches"){
+        var wi = num(v);
+        if(wi != null) e.waist = round1(wi * 2.54);
+      } else if(nk === "season" || nk === "seasonnumber" || nk === "seasonname" || nk === "seasonid"){
+        var sl = seasonLabel(v);
+        if(sl) e.season = sl;
+      } else if(nk === "week" || nk === "weeknumber" || nk === "sessionweek" || nk === "weekno"){
+        var wk = weekValue(v);
+        if(wk != null) e.week = wk;
+      } else if(nk === "hattrick" || nk === "ishattrick" || nk === "hattricks"){
+        if(truthy(v)) e.hatTrick = true;
+      } else if(nk === "penaltytry" || nk === "ispenaltytry" || nk === "penaltytries"){
+        if(truthy(v)) e.penaltyTry = true;
+      } else if(nk === "club" || nk === "clubname"){
+        if(typeof v === "string" && v.trim()) e.club = v.trim();
+      } else if(nk === "achievement" || nk === "badge" || nk === "award"){
+        if(typeof v === "string" && v.trim()) e.achievement = v.trim();
+      } else if(nk === "note" || nk === "notes" || nk === "comment"){
+        if(typeof v === "string" && v.trim()) e.note = v.trim();
+      }
+    }
+    if(weight != null && date){
+      e.date = date; e.weight = weight;
+      return e;
+    }
+    return null;
+  }
+
+  function profileFromObject(obj, p){
+    var has = {};
+    for(var k in obj){
+      if(Object.prototype.hasOwnProperty.call(obj, k)) has[normKey(k)] = obj[k];
+    }
+    var looksLikeProfile = ("height" in has || "heightcm" in has ||
+      "baselineweight" in has || "startingweight" in has) &&
+      ("name" in has || "fullname" in has || "firstname" in has || "baselineweight" in has);
+    if(!looksLikeProfile) return;
+    if(!p.name){
+      if(typeof has.fullname === "string") p.name = has.fullname.trim();
+      else if(typeof has.name === "string") p.name = has.name.trim();
+      else if(typeof has.firstname === "string")
+        p.name = (has.firstname + " " + (has.lastname || has.surname || "")).trim();
+    }
+    if(p.heightCm === ""){
+      var h = num(has.heightcm != null ? has.heightcm : has.height);
+      if(h != null){
+        if(h >= 100 && h <= 250) p.heightCm = h;
+        else if(h >= 1.2 && h <= 2.5) p.heightCm = Math.round(h * 100);
+      }
+    }
+    if(p.baselineWeight === ""){
+      var b = num(has.baselineweight != null ? has.baselineweight :
+        (has.startingweight != null ? has.startingweight : has.baseline));
+      if(b != null && b >= 40 && b <= 300) p.baselineWeight = b;
+    }
+    if(p.baselineWaist === ""){
+      var bw = num(has.baselinewaist != null ? has.baselinewaist : has.startingwaist);
+      if(bw != null && bw >= 40 && bw <= 250) p.baselineWaist = bw;
+    }
+    if(!p.baselineDate){
+      var bd = parseDateValue(has.baselinedate != null ? has.baselinedate : has.startdate);
+      if(bd) p.baselineDate = bd;
+    }
+    if(!p.club && typeof has.club === "string") p.club = has.club.trim();
+    if(!p.club && typeof has.clubname === "string") p.club = has.clubname.trim();
+    if(!p.team && typeof has.team === "string") p.team = has.team.trim();
+    if(!p.team && typeof has.teamname === "string") p.team = has.teamname.trim();
+  }
+
+  function walkJSON(node, ctx, out, depth){
+    if(node == null || depth > 14) return;
+    if(Array.isArray(node)){
+      for(var i = 0; i < node.length; i++) walkJSON(node[i], ctx, out, depth + 1);
+      return;
+    }
+    if(typeof node !== "object") return;
+    var childCtx = {season:ctx.season, week:ctx.week, club:ctx.club};
+    for(var k in node){
+      if(!Object.prototype.hasOwnProperty.call(node, k)) continue;
+      var nk = normKey(k), v = node[k];
+      if(v == null || typeof v === "object") continue;
+      if(nk === "season" || nk === "seasonnumber" || nk === "seasonname"){
+        var sl = seasonLabel(v); if(sl) childCtx.season = sl;
+      } else if(nk === "week" || nk === "weeknumber"){
+        var wk = weekValue(v); if(wk != null) childCtx.week = wk;
+      } else if(nk === "club" || nk === "clubname"){
+        if(typeof v === "string" && v.trim()) childCtx.club = v.trim();
+      }
+    }
+    var e = entryFromObject(node, childCtx);
+    if(e) out.entries.push(e);
+    profileFromObject(node, out.profile);
+    for(var k2 in node){
+      if(Object.prototype.hasOwnProperty.call(node, k2) &&
+         node[k2] != null && typeof node[k2] === "object")
+        walkJSON(node[k2], childCtx, out, depth + 1);
+    }
+  }
+
+  function parseJSONText(text, out){
+    if(!text || text.length > 4000000) return;
+    if(!/weight/i.test(text)) return;
+    var trimmed = text.trim();
+    try {
+      walkJSON(JSON.parse(trimmed), {}, out, 0);
+      return;
+    } catch(err){ /* not pure JSON; look for embedded arrays/objects */ }
+    var attempts = 0;
+    for(var i = 0; i < text.length && attempts < 40; i++){
+      var ch = text[i];
+      if(ch !== "[" && ch !== "{") continue;
+      if(!/weight/i.test(text.slice(i, i + 4000))) continue;
+      var end = matchBracket(text, i);
+      if(end === -1) continue;
+      attempts++;
+      try {
+        walkJSON(JSON.parse(text.slice(i, end + 1)), {}, out, 0);
+        i = end;
+      } catch(err2){ /* keep scanning */ }
+    }
+  }
+  function matchBracket(text, start){
+    var open = text[start], close = open === "[" ? "]" : "}";
+    var depth = 0, inStr = false, esc = false;
+    for(var i = start; i < text.length; i++){
+      var ch = text[i];
+      if(inStr){
+        if(esc) esc = false;
+        else if(ch === "\\") esc = true;
+        else if(ch === '"') inStr = false;
+      } else if(ch === '"') inStr = true;
+      else if(ch === open) depth++;
+      else if(ch === close){ depth--; if(depth === 0) return i; }
+    }
+    return -1;
+  }
+
+  /* ---- HTML tables (header-aware where possible) ---- */
+  function cellTexts(row){
+    var cells = row.querySelectorAll("th,td"), out = [];
+    for(var i = 0; i < cells.length; i++)
+      out.push(String(cells[i].textContent || "").replace(/\s+/g, " ").trim());
+    return out;
+  }
+  function parseTables(doc, out){
+    var tables = doc.querySelectorAll("table");
+    for(var t = 0; t < tables.length; t++){
+      var rows = tables[t].querySelectorAll("tr");
+      if(!rows.length) continue;
+      var caption = "";
+      var cap = tables[t].querySelector ? tables[t].querySelector("caption") : null;
+      if(cap) caption = String(cap.textContent || "");
+      var tableSeason = seasonLabel((/\bseason\s*\d{1,2}\b/i.exec(caption) || [""])[0]);
+
+      // find a header row naming a weight column
+      var headerIdx = -1, col = {};
+      for(var r = 0; r < Math.min(rows.length, 3); r++){
+        var cells = cellTexts(rows[r]).map(function(c){ return c.toLowerCase(); });
+        var found = {};
+        cells.forEach(function(c, i){
+          if(/date|session/.test(c) && found.date == null) found.date = i;
+          else if(/weight|weigh/.test(c) && !/loss|change|target/.test(c) && found.weight == null) found.weight = i;
+          else if(/waist/.test(c) && found.waist == null) found.waist = i;
+          else if(/week/.test(c) && found.week == null) found.week = i;
+          else if(/season/.test(c) && found.season == null) found.season = i;
+          else if(/hat/.test(c) && found.hat == null) found.hat = i;
+          else if(/penalty/.test(c) && found.penalty == null) found.penalty = i;
+        });
+        if(found.weight != null && (found.date != null || found.week != null)){
+          headerIdx = r; col = found; break;
+        }
+      }
+
+      if(headerIdx !== -1){
+        for(var r2 = headerIdx + 1; r2 < rows.length; r2++){
+          var cs = cellTexts(rows[r2]);
+          if(!cs.length) continue;
+          var weight = findWeight(cs[col.weight] || "");
+          if(weight == null) continue;
+          var date = col.date != null ? findDate(cs[col.date] || "") : null;
+          var e = blankEntry();
+          e.date = date ? date.iso : "";
+          e.weight = weight;
+          if(col.waist != null){
+            var wst = num(cs[col.waist]);
+            if(wst != null && wst >= 40 && wst <= 250) e.waist = wst;
+            else { var fw = findWaist(cs[col.waist]); if(fw != null) e.waist = fw; }
+          }
+          e.season = col.season != null ? seasonLabel(cs[col.season]) : tableSeason;
+          if(col.week != null){ var wk = weekValue(cs[col.week]); if(wk != null) e.week = wk; }
+          if(col.hat != null && truthy(cs[col.hat])) e.hatTrick = true;
+          if(col.penalty != null && truthy(cs[col.penalty])) e.penaltyTry = true;
+          var joined = cs.join(" ");
+          if(/hat\s*-?\s*trick/i.test(joined)) e.hatTrick = true;
+          if(/penalty\s+try/i.test(joined)) e.penaltyTry = true;
+          if(e.date || e.week !== "") out.entries.push(e);
+        }
+      } else {
+        // no usable header: read each row as a line of text
+        var lines = [];
+        for(var r3 = 0; r3 < rows.length; r3++) lines.push(cellTexts(rows[r3]).join(" "));
+        var res = parseText((tableSeason ? tableSeason + "\n" : "") + lines.join("\n"));
+        res.entries.forEach(function(e){ out.entries.push(e); });
+        mergeProfile(out.profile, res.profile);
+      }
+    }
+  }
+
+  function mergeProfile(target, source){
+    if(!source) return target;
+    for(var k in target){
+      if((target[k] === "" || target[k] == null) && source[k] !== "" && source[k] != null)
+        target[k] = source[k];
+    }
+    return target;
+  }
+
+  function documentText(doc){
+    try {
+      if(doc.body && doc.body.innerText) return doc.body.innerText;
+    } catch(err){ /* fall through */ }
+    if(!doc.body) return "";
+    var html = doc.body.innerHTML || "";
+    html = html.replace(/<script[\s\S]*?<\/script>/gi, " ")
+               .replace(/<style[\s\S]*?<\/style>/gi, " ")
+               .replace(/<br\s*\/?>/gi, "\n")
+               .replace(/<\/(p|div|tr|li|h[1-6]|section|article|header|footer)>/gi, "\n")
+               .replace(/<[^>]+>/g, " ");
+    // decode the common entities
+    html = html.replace(/&nbsp;/gi, " ").replace(/&amp;/gi, "&")
+               .replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+               .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'");
+    return html;
+  }
+
+  /* ---- a whole document: embedded JSON, then tables, then text ---- */
+  function parseDocument(doc){
+    var out = {profile:blankProfile(), entries:[]};
+    if(!doc) return out;
+    var scripts = doc.querySelectorAll ? doc.querySelectorAll("script") : [];
+    for(var i = 0; i < scripts.length; i++){
+      var txt = scripts[i].textContent || "";
+      if(txt && /weight/i.test(txt)) parseJSONText(txt, out);
+    }
+    // JSON also hides in data attributes on some pages
+    if(doc.querySelectorAll){
+      var tagged = doc.querySelectorAll("[data-props],[data-chart],[data-weigh-ins],[data-history]");
+      for(var j = 0; j < tagged.length; j++){
+        ["data-props","data-chart","data-weigh-ins","data-history"].forEach(function(attr){
+          var v = tagged[j].getAttribute && tagged[j].getAttribute(attr);
+          if(v && /weight/i.test(v)) parseJSONText(v, out);
+        });
+      }
+    }
+    parseTables(doc, out);
+    var textRes = parseText(documentText(doc));
+    textRes.entries.forEach(function(e){ out.entries.push(e); });
+    mergeProfile(out.profile, textRes.profile);
+    out.entries = mergeEntries(out.entries);
+    return out;
+  }
+
+  /* Dedupe by date+weight (or season+week+weight when undated),
+     keeping the richest version of each weigh-in. Sorted by date. */
+  function mergeEntries(list){
+    var byKey = {}, order = [];
+    (list || []).forEach(function(e){
+      if(!e || e.weight === "" || e.weight == null) return;
+      var w = num(e.weight);
+      if(w == null || w < 30 || w > 400) return;
+      e.weight = w;
+      var key = e.date ? e.date + "|" + w : "undated|" + (e.season || "") + "|" + e.week + "|" + w;
+      if(!byKey[key]){ byKey[key] = e; order.push(key); return; }
+      var keep = byKey[key];
+      ["waist","season","week","achievement","note","club"].forEach(function(f){
+        if((keep[f] === "" || keep[f] == null) && e[f] !== "" && e[f] != null) keep[f] = e[f];
+      });
+      keep.hatTrick = keep.hatTrick || e.hatTrick;
+      keep.penaltyTry = keep.penaltyTry || e.penaltyTry;
+    });
+    var out = order.map(function(k){ return byKey[k]; });
+    out.sort(function(a, b){
+      if(a.date && b.date) return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0);
+      if(a.date) return -1;
+      if(b.date) return 1;
+      return 0;
+    });
+    return out;
+  }
+
+  /* ---- CSV in exactly the Rugby Weigh-In Portal import format ---- */
+  function csvCell(v){
+    var s = v == null ? "" : String(v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function profileComplete(p){
+    return !!(p && p.name && num(p.heightCm) != null &&
+      num(p.baselineWeight) != null && p.baselineDate);
+  }
+  function buildCSV(profile, entries){
+    var rows = [COLUMNS.join(",")];
+    function pushRow(obj){
+      rows.push(COLUMNS.map(function(c){ return csvCell(obj[c]); }).join(","));
+    }
+    if(profileComplete(profile)){
+      pushRow({type:"profile", name:profile.name, club:profile.club || "",
+        team:profile.team || "", height_cm:profile.heightCm,
+        baseline_weight_kg:profile.baselineWeight,
+        baseline_waist_cm:profile.baselineWaist === "" ? "" : profile.baselineWaist,
+        baseline_date:profile.baselineDate});
+    }
+    var clean = mergeEntries((entries || []).filter(function(e){ return e.date; }));
+    // one season row per season found, starting from its earliest
+    // implied Week 1 (or earliest weigh-in), 12 weeks long
+    var seasons = {};
+    clean.forEach(function(e){
+      var name = e.season || "Season 1";
+      var club = e.club || (profile ? profile.club : "") || "";
+      var key = name + "|" + club;
+      var start = e.date;
+      var wk = num(e.week);
+      if(wk != null && wk >= 1) start = addDays(e.date, -(wk - 1) * 7);
+      if(!seasons[key] || start < seasons[key].start)
+        seasons[key] = {name:name, club:club, start:start};
+    });
+    Object.keys(seasons).sort(function(a, b){
+      return seasons[a].start < seasons[b].start ? -1 : 1;
+    }).forEach(function(key){
+      var s = seasons[key];
+      pushRow({type:"season", season:s.name, season_club:s.club,
+        season_start_date:s.start, season_length_weeks:12});
+    });
+    clean.forEach(function(e){
+      pushRow({type:"weigh_in", date:e.date, weight_kg:e.weight,
+        waist_cm:e.waist === "" ? "" : e.waist,
+        season:e.season || "Season 1", week:e.week === "" ? "" : e.week,
+        hat_trick:e.hatTrick ? "yes" : "no",
+        penalty_try:e.penaltyTry ? "yes" : "no",
+        achievement:e.achievement || "", note:e.note || "",
+        season_club:e.club || (profile ? profile.club : "") || ""});
+    });
+    return rows.join("\r\n") + "\r\n";
+  }
+
+  return {
+    COLUMNS:COLUMNS,
+    findDate:findDate,
+    parseDateValue:parseDateValue,
+    findWeight:findWeight,
+    parseText:parseText,
+    parseJSONText:parseJSONText,
+    parseDocument:parseDocument,
+    mergeEntries:mergeEntries,
+    mergeProfile:mergeProfile,
+    blankEntry:blankEntry,
+    blankProfile:blankProfile,
+    profileComplete:profileComplete,
+    buildCSV:buildCSV,
+    addDays:addDays
+  };
+}
+</script>
+<script>
+/* ================================================================
+   The bookmarklet. Fully self-contained: it is serialised into a
+   javascript: URL, runs in the ManVFat page the user is viewing,
+   and never fetches anything from anywhere.
+   ================================================================ */
+function mvfBookmarklet(coreFactory){
+  var core = coreFactory();
+  var existing = document.getElementById("mvf-export-overlay");
+  if(existing) existing.parentNode.removeChild(existing);
+
+  /* Gather: embedded JSON + tables + visible text from this page,
+     plus any weigh-in-like JSON the site keeps in browser storage.
+     Only values mentioning weights are even looked at, and nothing
+     leaves the browser. */
+  var found = core.parseDocument(document);
+  var stores = [];
+  try { stores.push(window.localStorage); } catch(err){ /* blocked */ }
+  try { stores.push(window.sessionStorage); } catch(err){ /* blocked */ }
+  stores.forEach(function(store){
+    try {
+      if(!store) return;
+      for(var i = 0; i < store.length; i++){
+        var v = store.getItem(store.key(i));
+        if(v && v.length < 2000000 && /weight/i.test(v)){
+          var extra = {profile:core.blankProfile(), entries:[]};
+          core.parseJSONText(v, extra);
+          extra.entries.forEach(function(e){ found.entries.push(e); });
+          core.mergeProfile(found.profile, extra.profile);
+        }
+      }
+    } catch(err){ /* storage unavailable; the page itself was enough */ }
+  });
+  var profile = found.profile;
+  var entries = core.mergeEntries(found.entries);
+  if(!entries.length) entries = [core.blankEntry()];
+
+  function esc(s){
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  var overlay = document.createElement("div");
+  overlay.id = "mvf-export-overlay";
+  overlay.setAttribute("style",
+    "position:fixed;inset:0;z-index:2147483647;background:rgba(6,26,40,.62);" +
+    "overflow:auto;padding:18px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;");
+  document.body.appendChild(overlay);
+
+  var CSS =
+    "#mvf-export-overlay .mvfx-panel{max-width:880px;margin:0 auto;background:#fff;color:#12242f;" +
+    "border-radius:16px;padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.35);font-size:15px;line-height:1.5}" +
+    "#mvf-export-overlay h2{margin:0 0 6px;font-size:22px;color:#0b2a4a}" +
+    "#mvf-export-overlay h3{margin:18px 0 8px;font-size:16px;color:#0b2a4a}" +
+    "#mvf-export-overlay p{margin:0 0 10px}" +
+    "#mvf-export-overlay .mvfx-hint{color:#4c6472;font-size:13.5px}" +
+    "#mvf-export-overlay label{display:block;font-size:12.5px;font-weight:700;color:#4c6472;margin:0 0 10px}" +
+    "#mvf-export-overlay input,#mvf-export-overlay select{display:block;width:100%;min-height:40px;" +
+    "margin-top:3px;padding:7px 9px;border:1px solid #c9d8df;border-radius:9px;background:#fff;" +
+    "color:#12242f;font-size:15px;font-family:inherit;box-sizing:border-box}" +
+    "#mvf-export-overlay .mvfx-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:0 12px}" +
+    "#mvf-export-overlay .mvfx-grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}" +
+    "#mvf-export-overlay .mvfx-wide{grid-column:span 2}" +
+    "#mvf-export-overlay .mvfx-entry{border:1px solid #c9d8df;border-radius:12px;padding:12px;margin:0 0 10px}" +
+    "#mvf-export-overlay .mvfx-entry-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}" +
+    "#mvf-export-overlay button{min-height:42px;padding:9px 16px;border-radius:10px;border:1px solid #0e7c66;" +
+    "background:#0e7c66;color:#fff;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}" +
+    "#mvf-export-overlay button.mvfx-ghost{background:#fff;color:#0a5f4f}" +
+    "#mvf-export-overlay button.mvfx-small{min-height:34px;padding:4px 10px;font-size:13px}" +
+    "#mvf-export-overlay button.mvfx-danger{background:#fff;border-color:#c04545;color:#c04545}" +
+    "#mvf-export-overlay .mvfx-row{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}" +
+    "#mvf-export-overlay .mvfx-status{border-radius:10px;padding:11px 13px;margin:12px 0;display:none}" +
+    "#mvf-export-overlay .mvfx-status.show{display:block}" +
+    "#mvf-export-overlay .mvfx-ok{background:#eef6f3;border:1px solid #0e7c66}" +
+    "#mvf-export-overlay .mvfx-warn{background:#fff4e0;border:1px solid #7a4d00;color:#7a4d00}" +
+    "#mvf-export-overlay .mvfx-err{background:#fdecec;border:1px solid #8a1f1f;color:#8a1f1f}" +
+    "#mvf-export-overlay input.mvfx-invalid{border-color:#c04545;outline:2px solid rgba(192,69,69,.35)}" +
+    "@media(max-width:700px){#mvf-export-overlay .mvfx-grid{grid-template-columns:1fr 1fr}" +
+    "#mvf-export-overlay .mvfx-grid2{grid-template-columns:1fr}}";
+
+  function field(label, inner){
+    return "<label>" + label + inner + "</label>";
+  }
+  function textInput(fieldName, value, type, extra){
+    return "<input type=\"" + (type || "text") + "\" data-p=\"" + fieldName +
+      "\" value=\"" + esc(value) + "\" " + (extra || "") + ">";
+  }
+  function entryInput(i, fieldName, value, type, extra){
+    return "<input type=\"" + (type || "text") + "\" data-i=\"" + i + "\" data-f=\"" +
+      fieldName + "\" value=\"" + esc(value) + "\" " + (extra || "") + ">";
+  }
+  function yesNo(i, fieldName, value){
+    return "<select data-i=\"" + i + "\" data-f=\"" + fieldName + "\">" +
+      "<option value=\"no\"" + (value ? "" : " selected") + ">No</option>" +
+      "<option value=\"yes\"" + (value ? " selected" : "") + ">Yes</option></select>";
+  }
+
+  function render(statusMsg, statusKind){
+    var realCount = entries.filter(function(e){ return e.date && e.weight !== ""; }).length;
+    var html = "<style>" + CSS + "</style><div class=\"mvfx-panel\">";
+    html += "<h2>Export my ManVFat data</h2>";
+    if(realCount){
+      html += "<p>Found <strong>" + realCount + " weigh-in" + (realCount === 1 ? "" : "s") +
+        "</strong> on this page. Check them over, fix anything that's wrong, then download " +
+        "the CSV and import it into your Rugby Weigh-In Portal. Nothing is sent anywhere — " +
+        "this all happens in your browser.</p>";
+    } else {
+      html += "<p><strong>No weigh-ins found on this page.</strong> Open the ManVFat page that " +
+        "shows your progress / weigh-in history (your weight graph or season table) and click " +
+        "the bookmark again. If your history is split by season, open a season view. " +
+        "You can also type rows in by hand below, or use the paste / saved-page methods " +
+        "on the export tool page.</p>";
+    }
+    html += "<div class=\"mvfx-status" + (statusMsg ? " show mvfx-" + (statusKind || "ok") : "") +
+      "\" id=\"mvfx-status\">" + esc(statusMsg || "") + "</div>";
+
+    html += "<h3>Your profile</h3><p class=\"mvfx-hint\">Name, height, baseline weight and " +
+      "baseline date let the portal set itself up from the file. Fill in anything missing — " +
+      "the tool won't guess.</p><div class=\"mvfx-grid2\">";
+    html += field("Name", textInput("name", profile.name));
+    html += field("Height (cm)", textInput("heightCm", profile.heightCm, "number", "min=\"100\" max=\"250\" step=\"0.1\""));
+    html += field("Club", textInput("club", profile.club));
+    html += field("Team", textInput("team", profile.team));
+    html += field("Baseline weight (kg)", textInput("baselineWeight", profile.baselineWeight, "number", "min=\"30\" max=\"400\" step=\"0.1\""));
+    html += field("Baseline waist (cm, if known)", textInput("baselineWaist", profile.baselineWaist, "number", "min=\"40\" max=\"250\" step=\"0.1\""));
+    html += field("Baseline date", textInput("baselineDate", profile.baselineDate, "date"));
+    html += "</div><div class=\"mvfx-row\"><button type=\"button\" class=\"mvfx-ghost mvfx-small\" " +
+      "id=\"mvfx-earliest\">Use earliest weigh-in as my baseline</button></div>";
+
+    html += "<h3>Weigh-ins (" + entries.length + ")</h3>";
+    entries.forEach(function(e, i){
+      html += "<div class=\"mvfx-entry\"><div class=\"mvfx-entry-head\"><strong>Weigh-in " +
+        (i + 1) + "</strong><button type=\"button\" class=\"mvfx-danger mvfx-small\" " +
+        "data-del=\"" + i + "\">Delete</button></div><div class=\"mvfx-grid\">";
+      html += field("Date", entryInput(i, "date", e.date, "date"));
+      html += field("Weight (kg)", entryInput(i, "weight", e.weight, "number", "min=\"30\" max=\"400\" step=\"0.1\""));
+      html += field("Waist (cm)", entryInput(i, "waist", e.waist, "number", "min=\"40\" max=\"250\" step=\"0.1\""));
+      html += field("Season", entryInput(i, "season", e.season, "text", "placeholder=\"Season 1\""));
+      html += field("Week", entryInput(i, "week", e.week, "number", "min=\"1\" max=\"60\" step=\"1\""));
+      html += field("Hat trick", yesNo(i, "hatTrick", e.hatTrick));
+      html += field("Penalty try", yesNo(i, "penaltyTry", e.penaltyTry));
+      html += field("Club (if different)", entryInput(i, "club", e.club));
+      html += "<label class=\"mvfx-wide\">Achievement" +
+        entryInput(i, "achievement", e.achievement) + "</label>";
+      html += "<label class=\"mvfx-wide\">Note" + entryInput(i, "note", e.note) + "</label>";
+      html += "</div></div>";
+    });
+    html += "<div class=\"mvfx-row\">" +
+      "<button type=\"button\" class=\"mvfx-ghost\" id=\"mvfx-add\">+ Add a weigh-in by hand</button>" +
+      "<button type=\"button\" id=\"mvfx-download\">Download CSV</button>" +
+      "<button type=\"button\" class=\"mvfx-ghost\" id=\"mvfx-close\">Close</button></div>";
+    html += "<p class=\"mvfx-hint\">Then open your Rugby Weigh-In Portal, choose Import CSV, " +
+      "and pick <strong>manvfat-weigh-ins.csv</strong>.</p></div>";
+    overlay.innerHTML = html;
+    bind();
+  }
+
+  function syncFromInputs(){
+    var pInputs = overlay.querySelectorAll("[data-p]");
+    for(var i = 0; i < pInputs.length; i++)
+      profile[pInputs[i].getAttribute("data-p")] = pInputs[i].value.trim();
+    var eInputs = overlay.querySelectorAll("[data-i]");
+    for(var j = 0; j < eInputs.length; j++){
+      var idx = +eInputs[j].getAttribute("data-i");
+      var f = eInputs[j].getAttribute("data-f");
+      if(!entries[idx]) continue;
+      if(f === "hatTrick" || f === "penaltyTry") entries[idx][f] = eInputs[j].value === "yes";
+      else entries[idx][f] = eInputs[j].value.trim();
+    }
+  }
+
+  function validate(){
+    syncFromInputs();
+    var problems = [];
+    var usable = entries.filter(function(e){
+      return e.date || e.weight !== "" || e.season || e.week !== "";
+    });
+    usable.forEach(function(e, i){
+      if(!e.date) problems.push("Weigh-in " + (entries.indexOf(e) + 1) + " has no date.");
+      var w = parseFloat(e.weight);
+      if(!(w >= 30 && w <= 400))
+        problems.push("Weigh-in " + (entries.indexOf(e) + 1) + " needs a weight between 30 and 400 kg.");
+    });
+    if(!usable.length) problems.push("There are no weigh-ins to download yet.");
+    return {problems:problems, usable:usable};
+  }
+
+  function bind(){
+    overlay.querySelector("#mvfx-close").addEventListener("click", function(){
+      overlay.parentNode.removeChild(overlay);
+    });
+    overlay.querySelector("#mvfx-add").addEventListener("click", function(){
+      syncFromInputs();
+      var e = core.blankEntry();
+      var last = entries[entries.length - 1];
+      if(last){ e.season = last.season; e.club = last.club; }
+      entries.push(e);
+      render();
+    });
+    overlay.querySelector("#mvfx-earliest").addEventListener("click", function(){
+      syncFromInputs();
+      var dated = entries.filter(function(e){ return e.date && e.weight !== ""; })
+        .sort(function(a, b){ return a.date < b.date ? -1 : 1; });
+      if(!dated.length){ render("Add a dated weigh-in first, then this can use it as your baseline.", "warn"); return; }
+      profile.baselineWeight = dated[0].weight;
+      profile.baselineDate = dated[0].date;
+      if(dated[0].waist !== "") profile.baselineWaist = dated[0].waist;
+      render("Baseline set from your earliest weigh-in (" + dated[0].date + ").", "ok");
+    });
+    var dels = overlay.querySelectorAll("[data-del]");
+    for(var i = 0; i < dels.length; i++){
+      dels[i].addEventListener("click", function(){
+        syncFromInputs();
+        entries.splice(+this.getAttribute("data-del"), 1);
+        if(!entries.length) entries = [core.blankEntry()];
+        render();
+      });
+    }
+    overlay.querySelector("#mvfx-download").addEventListener("click", function(){
+      var v = validate();
+      if(v.problems.length){
+        render(v.problems.slice(0, 4).join(" ") + " Fix or delete those rows, then download again.", "err");
+        return;
+      }
+      var csv = core.buildCSV(profile, v.usable);
+      var blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = "manvfat-weigh-ins.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+      if(core.profileComplete(profile)){
+        render("Downloaded manvfat-weigh-ins.csv with " + v.usable.length +
+          " weigh-ins and your profile. Import it into your Rugby Weigh-In Portal.", "ok");
+      } else {
+        render("Downloaded manvfat-weigh-ins.csv with " + v.usable.length + " weigh-ins. " +
+          "Your profile details were incomplete, so the file has weigh-ins only — import it " +
+          "into a portal that is already set up, or fill in the profile above and download again.", "warn");
+      }
+    });
+  }
+
+  render();
+}
+</script>
+<script>
+/* ---------- tool page ---------- */
+(function(){
+  var core = mvfCore();
+  var profile = core.blankProfile();
+  var entries = [];
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+  function setStatus(msg, kind){
+    var box = $("statusBox");
+    box.textContent = msg || "";
+    box.className = "status" + (msg ? " show " + (kind || "ok") : "");
+  }
+
+  /* The bookmarklet is the core + overlay, serialised into one
+     self-contained javascript: URL. No external fetch, so it works
+     whatever the ManVFat page's security policy allows. */
+  var bookmarkletCode = "javascript:(function(){var mvfCore=" + mvfCore.toString() +
+    ";var mvfBookmarklet=" + mvfBookmarklet.toString() + ";mvfBookmarklet(mvfCore);})();";
+  $("bookmarkletLink").setAttribute("href", bookmarkletCode);
+  $("bookmarkletCode").value = bookmarkletCode;
+  $("bookmarkletLink").addEventListener("click", function(ev){
+    ev.preventDefault();
+    $("bookmarkletHint").textContent =
+      "That button is for dragging onto your bookmarks bar — then click the bookmark " +
+      "while you are on your ManVFat progress page. (If you can't drag it, copy the code " +
+      "from “Dragging didn't work?” and make the bookmark by hand.)";
+  });
+  $("copyBookmarklet").addEventListener("click", function(){
+    copyText(bookmarkletCode, "Bookmarklet code copied. Paste it as the URL of a new bookmark.");
+  });
+
+  function copyText(text, okMsg){
+    function fallback(){
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); setStatus(okMsg, "ok"); }
+      catch(err){ setStatus("Copying didn't work in this browser — select the text and copy it by hand.", "warn"); }
+      document.body.removeChild(ta);
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ setStatus(okMsg, "ok"); }, fallback);
+    } else fallback();
+  }
+
+  /* ----- profile fields ----- */
+  var profileFields = {name:"pName", heightCm:"pHeight", club:"pClub", team:"pTeam",
+    baselineWeight:"pBaseWeight", baselineWaist:"pBaseWaist", baselineDate:"pBaseDate"};
+  function showProfile(){
+    for(var k in profileFields) $(profileFields[k]).value = profile[k] == null ? "" : profile[k];
+  }
+  function readProfile(){
+    for(var k in profileFields) profile[k] = $(profileFields[k]).value.trim();
+  }
+  Object.keys(profileFields).forEach(function(k){
+    $(profileFields[k]).addEventListener("input", function(){ readProfile(); refreshCsv(); });
+  });
+  $("useEarliest").addEventListener("click", function(){
+    syncEntries();
+    var dated = entries.filter(function(e){ return e.date && e.weight !== ""; })
+      .sort(function(a, b){ return a.date < b.date ? -1 : 1; });
+    if(!dated.length){
+      setStatus("Add a dated weigh-in first, then this can use it as your baseline.", "warn");
+      return;
+    }
+    readProfile();
+    profile.baselineWeight = dated[0].weight;
+    profile.baselineDate = dated[0].date;
+    if(dated[0].waist !== "") profile.baselineWaist = dated[0].waist;
+    showProfile();
+    refreshCsv();
+    setStatus("Baseline set from your earliest weigh-in (" + dated[0].date + ").", "ok");
+  });
+
+  /* ----- editable weigh-in preview ----- */
+  function entryField(i, label, fieldName, value, type, extra, wide){
+    return "<label class=\"field" + (wide ? " wide" : "") + "\"><span>" + label + "</span>" +
+      "<input type=\"" + (type || "text") + "\" data-i=\"" + i + "\" data-f=\"" + fieldName +
+      "\" value=\"" + esc(value) + "\" " + (extra || "") + "></label>";
+  }
+  function yesNoField(i, label, fieldName, value){
+    return "<label class=\"field\"><span>" + label + "</span>" +
+      "<select data-i=\"" + i + "\" data-f=\"" + fieldName + "\">" +
+      "<option value=\"no\"" + (value ? "" : " selected") + ">No</option>" +
+      "<option value=\"yes\"" + (value ? " selected" : "") + ">Yes</option></select></label>";
+  }
+  function renderEntries(){
+    var list = $("entryList");
+    if(!entries.length){
+      list.innerHTML = "<p class=\"hint\">No weigh-ins yet. Use one of the three methods " +
+        "above, or add rows by hand.</p>";
+    } else {
+      list.innerHTML = entries.map(function(e, i){
+        return "<div class=\"entry\"><div class=\"entry-head\"><strong>Weigh-in " + (i + 1) +
+          (e.date ? " · " + esc(e.date) : "") + "</strong>" +
+          "<button type=\"button\" class=\"btn danger small\" data-del=\"" + i + "\">Delete</button></div>" +
+          "<div class=\"entry-grid\">" +
+          entryField(i, "Date", "date", e.date, "date") +
+          entryField(i, "Weight (kg)", "weight", e.weight, "number", "min=\"30\" max=\"400\" step=\"0.1\" inputmode=\"decimal\"") +
+          entryField(i, "Waist (cm)", "waist", e.waist, "number", "min=\"40\" max=\"250\" step=\"0.1\" inputmode=\"decimal\"") +
+          entryField(i, "Season", "season", e.season, "text", "placeholder=\"Season 1\"") +
+          entryField(i, "Week", "week", e.week, "number", "min=\"1\" max=\"60\" step=\"1\" inputmode=\"numeric\"") +
+          yesNoField(i, "Hat trick", "hatTrick", e.hatTrick) +
+          yesNoField(i, "Penalty try", "penaltyTry", e.penaltyTry) +
+          entryField(i, "Club (if different)", "club", e.club) +
+          entryField(i, "Achievement", "achievement", e.achievement, "text", "", true) +
+          entryField(i, "Note", "note", e.note, "text", "", true) +
+          "</div></div>";
+      }).join("");
+    }
+    var dated = entries.filter(function(e){ return e.date && e.weight !== ""; }).length;
+    $("entryCount").textContent = entries.length
+      ? "— " + dated + " dated weigh-in" + (dated === 1 ? "" : "s") + " ready" : "";
+    refreshCsv();
+  }
+  function syncEntries(){
+    var inputs = $("entryList").querySelectorAll("[data-i]");
+    for(var j = 0; j < inputs.length; j++){
+      var idx = +inputs[j].getAttribute("data-i");
+      var f = inputs[j].getAttribute("data-f");
+      if(!entries[idx]) continue;
+      if(f === "hatTrick" || f === "penaltyTry") entries[idx][f] = inputs[j].value === "yes";
+      else entries[idx][f] = inputs[j].value.trim();
+    }
+  }
+  $("entryList").addEventListener("input", function(){ syncEntries(); refreshCsv(); });
+  $("entryList").addEventListener("click", function(ev){
+    var del = ev.target.getAttribute && ev.target.getAttribute("data-del");
+    if(del == null) return;
+    syncEntries();
+    entries.splice(+del, 1);
+    renderEntries();
+  });
+  $("addRow").addEventListener("click", function(){
+    syncEntries();
+    var e = core.blankEntry();
+    var last = entries[entries.length - 1];
+    if(last){
+      e.season = last.season; e.club = last.club;
+      if(last.date) e.date = core.addDays(last.date, 7);
+      if(last.week !== "" && +last.week < 60) e.week = +last.week + 1;
+    }
+    entries.push(e);
+    renderEntries();
+    var inputs = $("entryList").querySelectorAll("[data-i=\"" + (entries.length - 1) + "\"][data-f=\"weight\"]");
+    if(inputs.length) inputs[0].focus();
+  });
+
+  function usableEntries(){
+    syncEntries();
+    return entries.filter(function(e){
+      return e.date || e.weight !== "" || e.season || e.week !== "";
+    });
+  }
+  function refreshCsv(){
+    readProfile();
+    var usable = entries.filter(function(e){ return e.date && e.weight !== ""; });
+    $("csvPreview").textContent = core.buildCSV(profile, usable);
+  }
+
+  function validateForDownload(){
+    var usable = usableEntries();
+    var problems = [];
+    usable.forEach(function(e){
+      var n = entries.indexOf(e) + 1;
+      if(!e.date) problems.push("Weigh-in " + n + " has no date.");
+      var w = parseFloat(e.weight);
+      if(!(w >= 30 && w <= 400))
+        problems.push("Weigh-in " + n + " needs a weight between 30 and 400 kg.");
+    });
+    if(!usable.length) problems.push("There are no weigh-ins to download yet.");
+    return {problems:problems, usable:usable};
+  }
+
+  $("downloadCsv").addEventListener("click", function(){
+    var v = validateForDownload();
+    if(v.problems.length){
+      setStatus(v.problems.slice(0, 4).join(" ") + " Fix or delete those rows, then download again.", "err");
+      $("previewSection").scrollIntoView({behavior:"smooth"});
+      return;
+    }
+    readProfile();
+    var csv = core.buildCSV(profile, v.usable);
+    var blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "manvfat-weigh-ins.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+    if(core.profileComplete(profile)){
+      setStatus("Downloaded manvfat-weigh-ins.csv with " + v.usable.length +
+        " weigh-ins and your profile. Now import it into your Rugby Weigh-In Portal.", "ok");
+    } else {
+      setStatus("Downloaded manvfat-weigh-ins.csv with " + v.usable.length + " weigh-ins. " +
+        "Your profile details are incomplete, so the file has weigh-ins only — import it into " +
+        "a portal that is already set up, or fill in name, height, baseline weight and date " +
+        "above and download again.", "warn");
+    }
+  });
+  $("copyCsv").addEventListener("click", function(){
+    var v = validateForDownload();
+    if(v.problems.length){
+      setStatus(v.problems.slice(0, 4).join(" ") + " Fix or delete those rows first.", "err");
+      return;
+    }
+    readProfile();
+    copyText(core.buildCSV(profile, v.usable), "CSV copied to your clipboard.");
+  });
+
+  /* ----- taking in extracted data ----- */
+  function acceptResult(result, sourceLabel){
+    readProfile();
+    core.mergeProfile(profile, result.profile);
+    // extracted profile details fill gaps only; anything typed stays
+    showProfile();
+    var before = entries.length;
+    entries = core.mergeEntries(entries.concat(result.entries));
+    renderEntries();
+    var found = result.entries.length;
+    if(found){
+      setStatus(sourceLabel + ": found " + found + " weigh-in" + (found === 1 ? "" : "s") +
+        (before ? " and merged them with the " + before + " already here" : "") +
+        ". Check the preview below, fix anything that's wrong, then download the CSV.", "ok");
+    } else {
+      setStatus(sourceLabel + ": no weigh-ins found. Make sure you copied or saved the page " +
+        "showing your weigh-in history or season table — or add rows by hand below.", "warn");
+    }
+    $("previewSection").scrollIntoView({behavior:"smooth"});
+  }
+
+  $("parsePaste").addEventListener("click", function(){
+    var text = $("pasteBox").value;
+    if(!text.trim()){
+      setStatus("Paste some text from your ManVFat portal first — or try the example.", "warn");
+      return;
+    }
+    acceptResult(core.parseText(text), "Pasted text");
+  });
+
+  var EXAMPLE_TEXT = [
+    "Welcome, Jamie Example",
+    "Club: Example Rugby Club",
+    "Team: Example XV",
+    "Height: 178cm",
+    "Baseline weight: 118.4kg, waist 124cm on 06/01/2025",
+    "",
+    "Season 1",
+    "Week 1 - 13 Jan 2025 - 117.1kg - waist 123cm",
+    "Week 2 - 20/01/2025 - 116.8kg",
+    "Week 3 - 27 Jan 2025 - 115.2kg - Hat trick!",
+    "Week 4 - 03/02/2025 - 114.9kg",
+    "Week 5 - 10 Feb 2025 - 113.6kg - Penalty try",
+    "",
+    "Season 2",
+    "Week 1 - 08 Sep 2025 - 112.4kg - waist 118cm",
+    "Week 2 - 15/09/2025 - 111.9kg",
+    "Week 3 - 22 Sep 2025 - 110.5kg - Hat trick"
+  ].join("\n");
+  $("tryExample").addEventListener("click", function(){
+    $("pasteBox").value = EXAMPLE_TEXT;
+    acceptResult(core.parseText(EXAMPLE_TEXT), "Example text (made-up data)");
+  });
+
+  $("parseUpload").addEventListener("click", function(){
+    var file = $("uploadFile").files && $("uploadFile").files[0];
+    if(!file){
+      setStatus("Choose a saved ManVFat page (.html file) first.", "warn");
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function(){
+      var html = String(reader.result || "");
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      acceptResult(core.parseDocument(doc), "Saved page “" + file.name + "”");
+    };
+    reader.onerror = function(){
+      setStatus("That file couldn't be read. Try saving the portal page again.", "err");
+    };
+    reader.readAsText(file);
+  });
+
+  showProfile();
+  renderEntries();
+})();
+</script>
+</body>
+</html>

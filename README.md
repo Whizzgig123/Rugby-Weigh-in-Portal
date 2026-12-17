@@ -10,6 +10,11 @@ summaries build up.
 Open the hosted page, enter your name, height and baseline weight, then add
 a weigh-in each week. That's it — no account, no sign-up.
 
+Coming from ManVFat? The companion `manvfat-export-tool.html` page helps you
+download your own weigh-in history from the ManVFat Player Portal as a CSV
+this portal can import — run it while logged into your own account, check
+the preview, then use **Import CSV** here.
+
 ## Your data stays yours
 
 Everything you enter is stored **only in your own browser** (localStorage)
