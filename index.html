@@ -221,6 +221,19 @@
   }
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 
+  .season-block{border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0}
+  .season-block h3{margin:0 0 2px}
+  .season-cal{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;margin:12px 0}
+  .week-cell{border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:.86rem}
+  .week-cell .wk{font-weight:800}
+  .week-cell .wk-date{color:var(--muted)}
+  .week-cell .wk-status{margin-top:3px;font-weight:600}
+  .week-cell.attended{background:var(--soft-teal);border-color:transparent}
+  .week-cell.noplay{background:var(--warn-bg);color:var(--warn-ink);border-color:transparent}
+  .week-cell.noplay .wk-date{color:inherit;opacity:.8}
+  .week-cell.upcoming{opacity:.75}
+  .week-cell .btn{margin-top:7px;min-height:36px;padding:5px 10px;font-size:.82rem}
+  .season-meta{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
   footer{color:var(--muted);font-size:.86rem;padding:6px 0 34px;text-align:center}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
@@ -242,6 +255,12 @@
 (function(){
 "use strict";
 var STORAGE_KEY = "rugbyWeighInPortal.v1";
+var OFF_SEASON = "Off-season";
+var SUGGESTED_NEXT_START = "2027-01-06"; // upcoming season start, editable
+var NO_PLAY_REASONS = {
+  "public-holiday":"Public holiday", "weather":"Weather",
+  "pitch-unavailable":"Pitch unavailable", "other":"Other"
+};
 var memoryFallback = null;
 var storageOK = true;
 
@@ -253,12 +272,48 @@ var ui = {
   selectedPoint: null,   // index into current chart points, null = latest
   pendingImport: null,
   backfillRows: null,      // draft rows for manual backfill (in memory only)
-  skipBackfillCapture: false
+  skipBackfillCapture: false,
+  editingSeasonId: null,
+  seasonDraft: null,       // draft create-season form (in memory only)
+  skipSeasonCapture: false
 };
 
 /* ---------- storage ---------- */
-function blankState(){ return { profile:null, entries:[], example:false,
+function blankState(){ return { profile:null, entries:[], seasons:[], example:false,
   backup:{ lastExportDate:null, snoozeUntil:null, firstUseDate:null } }; }
+function cleanSeasons(list){
+  if(!Array.isArray(list)) return [];
+  var out = [], seen = {};
+  list.forEach(function(sn){
+    if(!sn || typeof sn !== "object") return;
+    var name = String(sn.name || "").trim();
+    var club = String(sn.club || "").trim();
+    // Season numbering restarts at a new club, so "Season 1" can exist
+    // more than once: identity is name + club + start date.
+    var key = (name + "|" + club + "|" + sn.startDate).toLowerCase();
+    if(!name || seen[key] || !parseDate(sn.startDate)) return;
+    seen[key] = true;
+    var len = Math.round(num(sn.lengthWeeks));
+    if(!isFinite(len) || len < 1) len = 12;
+    if(len > 52) len = 52;
+    var noPlay = {};
+    if(sn.noPlay && typeof sn.noPlay === "object"){
+      Object.keys(sn.noPlay).forEach(function(k){
+        var wk = Math.round(num(k));
+        var v = sn.noPlay[k] || {};
+        if(wk >= 1 && wk <= len){
+          noPlay[wk] = {
+            reason: NO_PLAY_REASONS[v.reason] ? v.reason : "other",
+            note: String(v.note || "").trim()
+          };
+        }
+      });
+    }
+    out.push({ id: sn.id || uid(), name:name, club:club, startDate:sn.startDate,
+      lengthWeeks:len, noPlay:noPlay });
+  });
+  return out;
+}
 function cleanBackup(b){
   b = (b && typeof b === "object") ? b : {};
   function dateOrNull(v){ return parseDate(v) ? v : null; }
@@ -279,6 +334,7 @@ function load(){
     return {
       profile: parsed.profile || null,
       entries: Array.isArray(parsed.entries) ? parsed.entries : [],
+      seasons: cleanSeasons(parsed.seasons),
       example: !!parsed.example,
       backup: cleanBackup(parsed.backup)
     };
@@ -292,6 +348,10 @@ function save(){
   try{ window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   catch(e){ storageOK = false; }
 }
+// Migrate portals saved before season management existed: infer season
+// definitions from the season labels already on weigh-ins. Entries are
+// never altered or lost by this.
+if(ensureSeasons()) save();
 
 /* ---------- helpers ---------- */
 function esc(s){
@@ -349,6 +409,226 @@ function seasonsInOrder(entries){
   return order;
 }
 
+/* ---------- seasons ---------- */
+function sortedSeasons(){
+  return (state.seasons || []).slice().sort(function(a,b){
+    return a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0;
+  });
+}
+function seasonByName(name){
+  var found = null;
+  (state.seasons || []).forEach(function(sn){ if(!found && sn.name === name) found = sn; });
+  return found;
+}
+function seasonById(id){
+  var found = null;
+  (state.seasons || []).forEach(function(sn){ if(sn.id === id) found = sn; });
+  return found;
+}
+function seasonsByName(name){
+  return sortedSeasons().filter(function(sn){ return sn.name === name; });
+}
+function seasonLabel(sn){
+  if(!sn) return "";
+  var label = sn.name;
+  if(sn.club) label += " \u00b7 " + sn.club;
+  else if(seasonsByName(sn.name).length > 1) label += " (" + fmtDate(sn.startDate) + ")";
+  return label;
+}
+function entryInSeason(e, sn){
+  if(!e || !sn) return false;
+  if(e.seasonId) return e.seasonId === sn.id;
+  if((e.season || "") !== sn.name) return false;
+  // An empty entry club is unspecified (legacy weigh-ins, or a season whose
+  // club name was filled in later), not a different club.
+  if(e.club && sn.club && e.club !== sn.club) return false;
+  // Legacy entries with no club/id: with duplicate names (numbering
+  // restarted at a new club) the date decides which season they belong to.
+  if(seasonsByName(sn.name).length > 1) return seasonWeekForDate(sn, e.date) != null;
+  return true;
+}
+function resolveSeasonChoice(choice, date){
+  // Choice may be a season id (dropdown) or a typed name (backfill/CSV).
+  var byId = seasonById(choice);
+  if(byId) return byId;
+  var matches = seasonsByName(choice);
+  if(!matches.length) return null;
+  if(matches.length === 1) return matches[0];
+  var containing = null, latestBefore = null;
+  matches.forEach(function(sn){
+    if(seasonWeekForDate(sn, date) != null) containing = sn;
+    if(sn.startDate <= date) latestBefore = sn;
+  });
+  return containing || latestBefore || matches[matches.length-1];
+}
+function seasonSessionDate(season, week){ return addDaysISO(season.startDate, (week-1)*7); }
+function seasonEndDate(season){ return seasonSessionDate(season, season.lengthWeeks); }
+function seasonWeekForDate(season, date){
+  if(!season || !parseDate(date)) return null;
+  var diff = daysBetweenISO(season.startDate, date);
+  if(diff < 0 || diff >= season.lengthWeeks*7) return null;
+  return Math.floor(diff/7) + 1;
+}
+function findSeasonForDate(date){
+  var found = null;
+  sortedSeasons().forEach(function(sn){
+    if(!found && seasonWeekForDate(sn, date) != null) found = sn;
+  });
+  return found;
+}
+function noPlayInfo(season, week){
+  if(!season || week == null) return null;
+  return (season.noPlay && season.noPlay[week]) || null;
+}
+function noPlayLabel(info){
+  if(!info) return "";
+  var label = NO_PLAY_REASONS[info.reason] || "Other";
+  return info.note ? label + " — " + info.note : label;
+}
+// Resolve a weigh-in's season/week. choice: "" or "auto" = from the date,
+// OFF_SEASON = deliberately unassigned, anything else = that season.
+// weekOverride (number or null) wins over the date-derived week.
+function assignFromDate(date, choice, weekOverride){
+  var season = null;
+  if(choice && choice !== "auto" && choice !== OFF_SEASON) season = resolveSeasonChoice(choice, date);
+  else if(choice !== OFF_SEASON) season = findSeasonForDate(date);
+  if(!season) return { season: OFF_SEASON, seasonId:null, club:"", week: weekOverride || null, seasonDef:null, noPlay:null };
+  var week = weekOverride || seasonWeekForDate(season, date);
+  return { season: season.name, seasonId: season.id, club: season.club || "",
+           week: week, seasonDef: season, noPlay: noPlayInfo(season, week) };
+}
+function inferSeasonsFromEntries(entries, existing){
+  var have = {};
+  (existing || []).forEach(function(sn){
+    have[(sn.name + "|" + (sn.club || "")).toLowerCase()] = true;
+  });
+  var groups = {}, order = [];
+  entries.forEach(function(e){
+    var name = String(e.season || "Season 1").trim() || "Season 1";
+    if(name === OFF_SEASON || e.seasonId
+       || have[(name + "|" + (e.club || "")).toLowerCase()]) return;
+    if(!groups[name]){ groups[name] = []; order.push(name); }
+    groups[name].push(e);
+  });
+  return order.map(function(name){
+    var list = groups[name].slice().sort(function(a,b){ return a.date < b.date ? -1 : 1; });
+    var start = null, maxWeek = 0;
+    list.forEach(function(e){
+      if(e.week && e.week >= 1){
+        maxWeek = Math.max(maxWeek, e.week);
+        var candidate = addDaysISO(e.date, -(e.week-1)*7);
+        if(!start || candidate < start) start = candidate;
+      }
+    });
+    if(!start) start = list[0].date;
+    var spanWeeks = Math.floor(daysBetweenISO(start, list[list.length-1].date)/7) + 1;
+    var len = Math.max(12, maxWeek, spanWeeks);
+    if(len > 52) len = 52;
+    return { id: uid(), name:name, club:(list[0].club || ""), startDate:start, lengthWeeks:len, noPlay:{} };
+  });
+}
+function ensureSeasons(){
+  if(!state.seasons) state.seasons = [];
+  if(!state.profile || !state.entries.length) return false;
+  var inferred = inferSeasonsFromEntries(state.entries, state.seasons);
+  if(!inferred.length) return false;
+  state.seasons = state.seasons.concat(inferred);
+  return true;
+}
+function nextSeasonNameAfter(season){
+  var m = season && /^(?:season\s*)?(\d+)$/i.exec(season.name.trim());
+  return "Season " + (m ? parseInt(m[1], 10) + 1 : 1);
+}
+function suggestedNextSeason(){
+  var seasons = sortedSeasons();
+  var today = todayISO();
+  var janSeasonExists = seasons.some(function(sn){ return sn.startDate === SUGGESTED_NEXT_START; });
+  var seasonCoveringJan = findSeasonForDate(SUGGESTED_NEXT_START);
+  // January is Season 1 at a NEW club: numbering restarts there rather
+  // than incrementing from any previous (or example) seasons, and the
+  // club name is left blank for each user to fill in.
+  if(!janSeasonExists && !seasonCoveringJan && today < SUGGESTED_NEXT_START){
+    var lastBeforeJan = null;
+    seasons.forEach(function(sn){ if(sn.startDate < SUGGESTED_NEXT_START) lastBeforeJan = sn; });
+    if(!lastBeforeJan || addDaysISO(lastBeforeJan.startDate, lastBeforeJan.lengthWeeks*7) <= SUGGESTED_NEXT_START){
+      return { name:"Season 1", club:"", startDate:SUGGESTED_NEXT_START,
+               lengthWeeks:12, newClub:true };
+    }
+  }
+  if(!seasons.length){
+    return { name:"Season 1", club:"", startDate:SUGGESTED_NEXT_START,
+             lengthWeeks:12, newClub:true };
+  }
+  var last = seasons[seasons.length-1];
+  var length = last.lengthWeeks || 12;
+  return { name: nextSeasonNameAfter(last), club: last.club || "",
+           startDate: addDaysISO(last.startDate, length*7),
+           lengthWeeks: length, newClub:false };
+}
+function seasonStatusInfo(season){
+  var today = todayISO();
+  var end = seasonEndDate(season);
+  if(today < season.startDate){
+    var days = daysBetweenISO(today, season.startDate);
+    return { state:"upcoming", days:days,
+      label: days === 0 ? "Starts today" : "Starts in " + days + " day" + (days===1?"":"s") };
+  }
+  if(today > addDaysISO(end, 6)) return { state:"finished", label:"Finished" };
+  var week = seasonWeekForDate(season, today) || season.lengthWeeks;
+  return { state:"current", week:week,
+    label:"Week " + week + " of " + season.lengthWeeks };
+}
+function currentOrNextSeason(){
+  var seasons = sortedSeasons(), today = todayISO(), upcoming = null;
+  for(var i=0;i<seasons.length;i++){
+    var st = seasonStatusInfo(seasons[i]);
+    if(st.state === "current") return { season:seasons[i], status:st };
+    if(st.state === "upcoming" && !upcoming) upcoming = { season:seasons[i], status:st };
+  }
+  return upcoming;
+}
+function entryForWeek(season, week, entries){
+  var found = null;
+  entries.forEach(function(e){
+    if(found) return;
+    if(entryInSeason(e, season) && e.week === week) found = e;
+  });
+  if(!found){
+    entries.forEach(function(e){
+      if(found) return;
+      if(entryInSeason(e, season) && seasonWeekForDate(season, e.date) === week) found = e;
+    });
+  }
+  return found;
+}
+function seasonAttendance(season, entries){
+  var today = todayISO();
+  var elapsed = 0, cancelledElapsed = 0, cancelled = 0, attended = 0;
+  for(var wk=1; wk<=season.lengthWeeks; wk++){
+    var isNoPlay = !!noPlayInfo(season, wk);
+    if(isNoPlay) cancelled++;
+    if(seasonSessionDate(season, wk) <= today){
+      elapsed++;
+      if(isNoPlay) cancelledElapsed++;
+      else if(entryForWeek(season, wk, entries)) attended++;
+    }
+  }
+  return { attended:attended, played:elapsed - cancelledElapsed,
+    elapsed:elapsed, cancelled:cancelled, cancelledElapsed:cancelledElapsed,
+    remaining:season.lengthWeeks - elapsed };
+}
+function nextSessionDate(){
+  // First future (or today) session that is not a no-play week.
+  var today = todayISO(), best = null;
+  sortedSeasons().forEach(function(sn){
+    for(var wk=1; wk<=sn.lengthWeeks; wk++){
+      var d = seasonSessionDate(sn, wk);
+      if(d >= today && !noPlayInfo(sn, wk) && (!best || d < best)) best = d;
+    }
+  });
+  return best;
+}
+
 /* ---------- derived stats ---------- */
 function derive(){
   var p = state.profile;
@@ -391,6 +671,8 @@ function derive(){
     if(!d.milestones[j].reached){ d.nextMilestone = d.milestones[j]; break; }
   }
   d.seasonRows = seasonRows(d);
+  d.seasons = sortedSeasons();
+  d.currentSeason = currentOrNextSeason();
   return d;
 }
 
@@ -421,33 +703,59 @@ function milestones(d){
 
 function seasonRows(d){
   var p = state.profile;
-  var order = seasonsInOrder(d.entries);
   var rows = [];
-  var prevEnd = p.baselineWeight;
-  // change vs previous point, for counting losses per season
   var prevPoint = p.baselineWeight;
   var lossById = {};
   d.entries.forEach(function(e){
     lossById[e.id] = e.weight < prevPoint - 0.0001;
     prevPoint = e.weight;
   });
-  order.forEach(function(season){
-    var list = d.entries.filter(function(e){ return (e.season||"Season 1") === season; });
-    var end = list[list.length-1].weight;
-    rows.push({
-      season: season,
-      start: prevEnd,
+  function weightBefore(date){
+    var w = p.baselineWeight;
+    d.entries.forEach(function(e){ if(e.date < date) w = e.weight; });
+    return w;
+  }
+  function buildRow(name, list, seasonDef){
+    var start = seasonDef ? weightBefore(seasonDef.startDate)
+      : (list.length ? weightBefore(list[0].date) : p.baselineWeight);
+    // First-ever season starts at the baseline if nothing precedes it.
+    var end = list.length ? list[list.length-1].weight : null;
+    var att = seasonDef ? seasonAttendance(seasonDef, d.entries) : null;
+    return {
+      season: name,
+      club: seasonDef ? (seasonDef.club || "") : "",
+      label: seasonDef ? seasonLabel(seasonDef) : name,
+      seasonDef: seasonDef || null,
+      start: start,
       end: end,
-      lost: prevEnd - end,
-      pct: prevEnd ? ((prevEnd-end)/prevEnd)*100 : 0,
+      lost: end == null ? null : start - end,
+      pct: (end == null || !start) ? null : ((start-end)/start)*100,
       count: list.length,
       losses: list.filter(function(e){ return lossById[e.id]; }).length,
       hatTricks: list.filter(function(e){ return e.hatTrick; }).length,
       penaltyTries: list.filter(function(e){ return e.penaltyTry; }).length,
-      firstDate: list[0].date,
-      lastDate: list[list.length-1].date
-    });
-    prevEnd = end;
+      firstDate: seasonDef ? seasonDef.startDate : (list.length ? list[0].date : null),
+      lastDate: seasonDef ? seasonEndDate(seasonDef) : (list.length ? list[list.length-1].date : null),
+      attended: att ? att.attended : list.length,
+      played: att ? att.played : list.length,
+      cancelled: att ? att.cancelled : 0,
+      lengthWeeks: seasonDef ? seasonDef.lengthWeeks : null,
+      status: seasonDef ? seasonStatusInfo(seasonDef) : null
+    };
+  }
+  var claimed = {};
+  sortedSeasons().forEach(function(sn){
+    var list = d.entries.filter(function(e){ return entryInSeason(e, sn); });
+    list.forEach(function(e){ claimed[e.id] = true; });
+    rows.push(buildRow(sn.name, list, sn));
+  });
+  // Any labels without a definition (should not happen after migration,
+  // but never hide weigh-ins) and off-season entries. Duplicate names at
+  // different clubs are claimed by their own definition above.
+  var unclaimed = d.entries.filter(function(e){ return !claimed[e.id]; });
+  seasonsInOrder(unclaimed).forEach(function(name){
+    rows.push(buildRow(name,
+      unclaimed.filter(function(e){ return (e.season||"Season 1") === name; }), null));
   });
   return rows;
 }
@@ -462,11 +770,17 @@ function chartPoints(d){
     });
     return pts;
   }
+  var def = seasonById(ui.chartSeason) || seasonByName(ui.chartSeason);
   var row = null;
-  d.seasonRows.forEach(function(r){ if(r.season === ui.chartSeason) row = r; });
-  var list = d.entries.filter(function(e){ return (e.season||"Season 1") === ui.chartSeason; });
+  d.seasonRows.forEach(function(r){
+    if(def ? (r.seasonDef && r.seasonDef.id === def.id) : r.season === ui.chartSeason) row = r;
+  });
+  var list = def
+    ? d.entries.filter(function(e){ return entryInSeason(e, def); })
+    : d.entries.filter(function(e){ return (e.season||"Season 1") === ui.chartSeason; });
   if(!list.length) return [];
-  var pts2 = [{date:list[0].date, weight:row ? row.start : list[0].weight, label:ui.chartSeason+" start"}];
+  var chartLabel = def ? seasonLabel(def) : ui.chartSeason;
+  var pts2 = [{date:def ? def.startDate : list[0].date, weight:row ? row.start : list[0].weight, label:chartLabel+" start"}];
   list.forEach(function(e){
     pts2.push({date:e.date, weight:e.weight, label:(e.season||"")+(e.week?" · Week "+e.week:"")});
   });
@@ -586,7 +900,9 @@ function setupHTML(){
   return '<main><div class="wrap">'
     + '<section class="card"><h2>Set up your portal</h2>'
     + '<p class="hint">This is a blank portal for you to make your own. Add your details and baseline, '
-    + 'then record each weigh-in as the season goes on. Everything is stored only in this browser on this '
+    + 'then confirm your season: the January season is <strong>Season 1 at a new club</strong>, '
+    + 'starting Wednesday 6 January 2027 for 12 weeks, with the club name left blank for you to fill in. '
+    + 'Everything is stored only in this browser on this '
     + 'device — nobody else can see it, and there is no account or sign-up.</p>'
     + profileFormHTML(null, "setupForm", "Create my portal")
     + '</section>'
@@ -692,7 +1008,8 @@ function dashboardHTML(d){
     {label:"Lowest weight", value:fmt(d.lowest)+" kg",
      note:"Baseline "+fmt(p.baselineWeight)+" kg on "+fmtDate(p.baselineDate)},
     {label:"Hat tricks / penalty tries", value:d.hatTricks+" / "+d.penaltyTries,
-     note:"Across all seasons"}
+     note:"Across all seasons"},
+    seasonStat(d)
   ];
 
   return '<section class="card" id="dashboard"><h2>At a glance</h2>'
@@ -708,6 +1025,31 @@ function dashboardHTML(d){
           + '<div class="value">'+esc(s.value)+'</div><div class="note">'+esc(s.note)+'</div></div>';
       }).join("")
     + '</div></section>';
+}
+
+function seasonStat(d){
+  var cur = d.currentSeason;
+  if(!cur){
+    var suggestion = suggestedNextSeason();
+    if(suggestion.newClub){
+      var days = daysBetweenISO(todayISO(), suggestion.startDate);
+      return {label:"Season",
+        value: days > 0 ? "Season 1 starts in " + days + " day" + (days===1?"":"s")
+                        : "Season 1 at a new club",
+        note:"New club \u00b7 " + fmtDate(suggestion.startDate) + " \u00b7 "
+          + suggestion.lengthWeeks + " weeks \u00b7 confirm in the Seasons section"};
+    }
+    return {label:"Season", value:"Not set up",
+      note:"Confirm your next season in the Seasons section"};
+  }
+  var att = seasonAttendance(cur.season, d.entries);
+  var note = seasonLabel(cur.season) + " · starts " + fmtDate(cur.season.startDate)
+    + " · " + cur.season.lengthWeeks + " weeks";
+  if(cur.status.state === "current"){
+    note = seasonLabel(cur.season) + " · attended " + att.attended + " of " + att.played
+      + " sessions held" + (att.cancelled ? " · " + att.cancelled + " no-play" : "");
+  }
+  return {label:"Season", value:cur.status.label, note:note};
 }
 
 function milestonesHTML(d){
@@ -730,10 +1072,15 @@ function milestonesHTML(d){
 }
 
 function chartHTML(d){
-  var seasons = seasonsInOrder(d.entries);
   var opts = '<option value="all"'+(ui.chartSeason==="all"?" selected":"")+'>All seasons (career)</option>'
-    + seasons.map(function(s){
-        return '<option value="'+esc(s)+'"'+(ui.chartSeason===s?" selected":"")+'>'+esc(s)+'</option>';
+    + sortedSeasons().map(function(sn){
+        return '<option value="'+esc(sn.id)+'"'+(ui.chartSeason===sn.id?" selected":"")+'>'
+          + esc(seasonLabel(sn))+'</option>';
+      }).join("")
+    + seasonsInOrder(d.entries).filter(function(name){
+        return !seasonByName(name);
+      }).map(function(name){
+        return '<option value="'+esc(name)+'"'+(ui.chartSeason===name?" selected":"")+'>'+esc(name)+'</option>';
       }).join("");
   var body = d.entries.length
     ? chartSVG(d)
@@ -747,26 +1094,49 @@ function chartHTML(d){
     + body + '</section>';
 }
 
+function seasonSelectHTML(current, includeAuto){
+  var opts = "";
+  if(includeAuto){
+    opts += '<option value="auto"'+(!current || current==="auto" ? " selected" : "")
+      + '>Auto — from the date</option>';
+  }
+  sortedSeasons().forEach(function(sn){
+    opts += '<option value="'+esc(sn.id)+'"'+(current===sn.id?" selected":"")+'>'
+      + esc(seasonLabel(sn))+' ('+esc(fmtDate(sn.startDate))+' · '+sn.lengthWeeks+' weeks)</option>';
+  });
+  opts += '<option value="'+OFF_SEASON+'"'+(current===OFF_SEASON?" selected":"")
+    + '>Off-season / unassigned</option>';
+  // Preserve a legacy label with no season definition.
+  if(current && current !== "auto" && current !== OFF_SEASON && !seasonById(current) && !seasonByName(current)){
+    opts += '<option value="'+esc(current)+'" selected>'+esc(current)+'</option>';
+  }
+  return opts;
+}
+
 function addFormHTML(d){
   var editing = null;
   if(ui.editingId){
     d.entries.forEach(function(e){ if(e.id === ui.editingId) editing = e; });
   }
-  var lastSeason = d.entries.length ? (d.entries[d.entries.length-1].season || "Season 1") : "Season 1";
-  var e = editing || { date:todayISO(), season:lastSeason };
-  var seasonOptions = seasonsInOrder(d.entries).map(function(s){
-    return '<option value="'+esc(s)+'"></option>';
-  }).join("");
+  var e = editing || { date:todayISO() };
+  var next = nextSessionDate();
   return '<section class="card" id="add"><h2>'+(editing?"Edit weigh-in":"Add a weigh-in")+'</h2>'
-    + '<p class="hint">'+(editing?"Change the details and save."
-      :"Record a weigh-in — this week\u2019s, or a past one you missed: just pick its date and it slots into your chart and seasons in date order. Only the date, weight and season are needed. Adding several past weigh-ins at once? Use <a href=\"#backfill\">Add previous weigh-ins</a> below.")+'</p>'
+    + '<p class="hint">'+(editing
+      ? "Change the details and save. Season and week are worked out from the date unless you override them."
+      : "Record a weigh-in — this week\u2019s, or a past one you missed: just pick its date and it slots into your chart and seasons in date order. "
+        + "Season and week number fill in automatically from the date against your season calendar; override them only if your club recorded it differently. "
+        + "Dates outside any season are kept as off-season. Adding several past weigh-ins at once? Use <a href=\"#backfill\">Add previous weigh-ins</a> below.")
+    + '</p>'
+    + (!editing && next && next !== todayISO()
+        ? '<div class="btnrow" style="margin:0 0 12px"><button class="btn ghost small" type="button" id="useNextSession" data-date="'+next+'">Use next session date ('+esc(fmtDate(next))+')</button></div>'
+        : '')
     + '<form id="entryForm" novalidate><div class="fields">'
     + field("Date","date","date",e.date,'required')
     + field("Weight (kg)","weight","number",e.weight,'required min="30" max="400" step="0.1" inputmode="decimal" placeholder="e.g. 104.6"')
     + field("Waist (cm)","waist","number",e.waist,'min="40" max="250" step="0.1" inputmode="decimal"',true)
-    + '<label class="field">Season<input type="text" name="season" aria-label="Season" value="'+esc(e.season||"Season 1")+'" list="seasonList" required placeholder="e.g. Season 1"></label>'
-    + '<datalist id="seasonList">'+seasonOptions+'</datalist>'
-    + field("Week number","week","number",e.week,'min="1" max="60" step="1" inputmode="numeric"',true)
+    + '<label class="field">Season<select name="season" aria-label="Season">'
+    + seasonSelectHTML(editing ? (e.seasonId || e.season || OFF_SEASON) : "auto", true) + '</select></label>'
+    + field("Week number (blank = auto)","week","number",editing ? e.week : "",'min="1" max="52" step="1" inputmode="numeric" placeholder="Auto from date"',true)
     + field("Achievement","achievement","text",e.achievement,'placeholder="e.g. Player of the match"',true)
     + '<label class="field wide">Note <span class="opt">(optional)</span>'
     + '<textarea name="note" aria-label="Note" rows="2" placeholder="Anything worth remembering about this week">'+esc(e.note||"")+'</textarea></label>'
@@ -788,7 +1158,7 @@ function addDaysISO(iso, days){
   return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate());
 }
 function blankBackfillRow(date, season, week){
-  return { date:date || todayISO(), weight:"", waist:"", season:season || "Season 1",
+  return { date:date || todayISO(), weight:"", waist:"", season:season || "",
     week:(week == null ? "" : String(week)), hatTrick:false, penaltyTry:false, note:"" };
 }
 function defaultBackfillRows(d){
@@ -796,13 +1166,11 @@ function defaultBackfillRows(d){
   // sit in the five weeks before your earliest one (the usual backfill);
   // on a fresh portal they run weekly from your baseline. Every date and
   // season is editable, and blank rows below follow your changes.
-  var start, season;
+  var start, season = "";
   if(d.entries.length){
     start = addDaysISO(d.entries[0].date, -35);
-    season = d.entries[0].season || "Season 1";
   } else {
     start = addDaysISO(state.profile.baselineDate, 7);
-    season = "Season 1";
   }
   var rows = [];
   for(var i=0;i<5;i++) rows.push(blankBackfillRow(addDaysISO(start, i*7), season, null));
@@ -812,7 +1180,7 @@ function nextBackfillRow(prev){
   var week = (prev && prev.week !== "" && prev.week != null && isFinite(+prev.week))
     ? +prev.week + 1 : null;
   return blankBackfillRow(prev && prev.date ? addDaysISO(prev.date, 7) : todayISO(),
-    prev ? prev.season : "Season 1", week);
+    prev ? prev.season : "", week);
 }
 function captureBackfillRows(){
   var form = document.getElementById("backfillForm");
@@ -837,7 +1205,13 @@ function captureBackfillRows(){
 
 function backfillHTML(d){
   if(!ui.backfillRows || !ui.backfillRows.length) ui.backfillRows = defaultBackfillRows(d);
-  var seasonOptions = seasonsInOrder(d.entries).map(function(s){
+  var bfNames = [];
+  sortedSeasons().forEach(function(sn){ if(bfNames.indexOf(sn.name) === -1) bfNames.push(sn.name); });
+  seasonsInOrder(d.entries).forEach(function(name){
+    if(bfNames.indexOf(name) === -1) bfNames.push(name);
+  });
+  if(bfNames.indexOf(OFF_SEASON) === -1) bfNames.push(OFF_SEASON);
+  var seasonOptions = bfNames.map(function(s){
     return '<option value="'+esc(s)+'"></option>';
   }).join("");
   var rowsHTML = ui.backfillRows.map(function(r, i){
@@ -849,8 +1223,8 @@ function backfillHTML(d){
       + field("Date","date","date",r.date,'required')
       + field("Weight (kg)","weight","number",r.weight,'min="30" max="400" step="0.1" inputmode="decimal" placeholder="e.g. 104.6"')
       + field("Waist (cm)","waist","number",r.waist,'min="40" max="250" step="0.1" inputmode="decimal"',true)
-      + field("Week number","week","number",r.week,'min="1" max="60" step="1" inputmode="numeric"',true)
-      + '<label class="field wide">Season<input type="text" name="season" aria-label="Season" value="'+esc(r.season||"Season 1")+'" list="bfSeasonList" placeholder="e.g. Season 1"></label>'
+      + field("Week number","week","number",r.week,'min="1" max="52" step="1" inputmode="numeric"',true)
+      + '<label class="field wide">Season <span class="opt">(blank = auto from date)</span><input type="text" name="season" aria-label="Season" value="'+esc(r.season||"")+'" list="bfSeasonList" placeholder="Auto from date"></label>'
       + '<label class="field wide">Note <span class="opt">(optional)</span>'
       + '<textarea name="note" aria-label="Note" rows="1" placeholder="Anything worth remembering">'+esc(r.note||"")+'</textarea></label>'
       + '<div class="wide"><div class="checks">'
@@ -864,7 +1238,9 @@ function backfillHTML(d){
     + 'several at a time — no spreadsheet needed. Rows are pre-spaced a week apart and the season '
     + 'carries down: change a date, season or week number and the blank rows below follow. '
     + 'Leave any rows you do not need blank and they are ignored. Everything is sorted into your '
-    + 'chart and seasons by date when you save, whatever order you enter it in.</p>'
+    + 'chart and seasons by date when you save, whatever order you enter it in. Season and week '
+    + 'fill in automatically from each date against your season calendar (leave them blank), '
+    + 'and dates outside any season are kept as off-season.</p>'
     + '<form id="backfillForm" novalidate>'
     + '<datalist id="bfSeasonList">'+seasonOptions+'</datalist>'
     + rowsHTML
@@ -876,40 +1252,175 @@ function backfillHTML(d){
     + '</div></form></section>';
 }
 
-function seasonsHTML(d){
-  if(!d.seasonRows.length){
-    return '<section class="card" id="seasons"><h2>Your seasons</h2>'
-      + '<div class="empty"><strong>No seasons yet</strong>Add your first weigh-in and your season summary will build itself here.</div></section>';
+function weekdayName(iso){
+  var d = parseDate(iso);
+  return d ? d.toLocaleDateString("en-GB",{weekday:"long"}) : "";
+}
+function fmtDateShort(iso){
+  var d = parseDate(iso);
+  return d ? d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}) : iso;
+}
+
+function seasonCalendarHTML(sn, d){
+  var today = todayISO();
+  var cells = "";
+  for(var wk=1; wk<=sn.lengthWeeks; wk++){
+    var date = seasonSessionDate(sn, wk);
+    var noPlay = noPlayInfo(sn, wk);
+    var entry = entryForWeek(sn, wk, d.entries);
+    var cls, status;
+    if(noPlay){
+      cls = "noplay";
+      status = "No session — " + esc(noPlayLabel(noPlay));
+    } else if(entry){
+      cls = "attended";
+      status = fmt(entry.weight) + " kg";
+    } else if(date > today){
+      cls = "upcoming";
+      status = "Session to come";
+    } else if(date === today){
+      cls = "";
+      status = "Session today";
+    } else {
+      cls = "";
+      status = "No weigh-in recorded";
+    }
+    cells += '<div class="week-cell '+cls+'">'
+      + '<div class="wk">Week '+wk+'</div>'
+      + '<div class="wk-date">'+esc(fmtDateShort(date))+'</div>'
+      + '<div class="wk-status">'+status+'</div>'
+      + (noPlay
+          ? '<button class="btn ghost" type="button" data-noplay-clear="'+esc(sn.id)+'" data-week="'+wk+'" aria-label="Restore '+esc(sn.name)+' week '+wk+' as a session week">Restore session</button>'
+          : '<button class="btn ghost" type="button" data-noplay-set="'+esc(sn.id)+'" data-week="'+wk+'" aria-label="Mark '+esc(sn.name)+' week '+wk+' as no session">No session</button>')
+      + '</div>';
   }
-  var maxAbs = Math.max.apply(null, d.seasonRows.map(function(r){ return Math.abs(r.lost); }).concat([0.1]));
-  var bars = d.seasonRows.map(function(r){
-    var w = Math.max(2, (Math.abs(r.lost)/maxAbs)*100);
-    return '<div class="season-bar"><div class="sb-head"><span>'+esc(r.season)+'</span>'
-      + '<span class="'+(r.lost>0?"down":r.lost<0?"up":"flat")+'">'
-      + (r.lost>=0?"−":"+")+fmt(Math.abs(r.lost))+' kg ('+fmt(Math.abs(r.pct),1)+'%)</span></div>'
-      + '<div class="sb-track"><div class="sb-fill'+(r.lost<0?" gain":"")+'" style="width:'+w.toFixed(1)+'%"></div></div></div>';
-  }).join("");
-  var rows = d.seasonRows.map(function(r){
-    return '<tr><td data-label="Season"><strong>'+esc(r.season)+'</strong>'
-      + '<div class="small">'+esc(fmtDate(r.firstDate))+' – '+esc(fmtDate(r.lastDate))+'</div></td>'
-      + '<td class="num" data-label="Start">'+fmt(r.start)+' kg</td>'
-      + '<td class="num" data-label="Latest">'+fmt(r.end)+' kg</td>'
-      + '<td class="num" data-label="Lost"><span class="'+(r.lost>0?"down":r.lost<0?"up":"flat")+'">'
-      + (r.lost>=0?"−":"+")+fmt(Math.abs(r.lost))+' kg</span></td>'
-      + '<td class="num" data-label="% lost">'+fmt(r.pct,1)+'%</td>'
-      + '<td class="num" data-label="Weigh-ins">'+r.count+'</td>'
-      + '<td class="num" data-label="Losses">'+r.losses+'</td>'
-      + '<td class="num" data-label="Hat tricks">'+r.hatTricks+'</td>'
-      + '<td class="num" data-label="Penalty tries">'+r.penaltyTries+'</td></tr>';
-  }).join("");
-  return '<section class="card" id="seasons"><h2>Your seasons</h2>'
-    + '<p class="hint">Each season starts where the one before finished (your first starts at your baseline).</p>'
-    + bars
-    + '<div style="margin-top:16px"><table class="responsive"><thead><tr>'
-    + '<th>Season</th><th class="num">Start</th><th class="num">Latest</th><th class="num">Lost</th>'
-    + '<th class="num">% lost</th><th class="num">Weigh-ins</th><th class="num">Losses</th>'
-    + '<th class="num">Hat tricks</th><th class="num">Penalty tries</th>'
-    + '</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
+  return '<div class="season-cal">'+cells+'</div>';
+}
+
+function seasonFormHTML(formId, values, submitLabel){
+  return '<form id="'+formId+'" novalidate><div class="fields">'
+    + field("Season name", "name", "text", values.name, 'required placeholder="e.g. Season 1"')
+    + field("Club", "club", "text", values.club, 'placeholder="Your club name — numbering restarts at Season 1 for a new club"', true)
+    + field("Season start date (Week 1 session)", "startDate", "date", values.startDate, 'required')
+    + field("Length (weeks)", "lengthWeeks", "number", values.lengthWeeks,
+        'required min="1" max="52" step="1" inputmode="numeric"')
+    + '<div class="field"><span style="font-weight:600;font-size:.92rem">Session day</span>'
+    + '<div class="small" data-weekday-for="'+formId+'" style="margin-top:5px;min-height:44px;display:flex;align-items:center">'
+    + (values.startDate ? esc(weekdayName(values.startDate)) + "s, weekly from " + esc(fmtDate(values.startDate)) : "Pick a start date")
+    + '</div></div>'
+    + '</div><div class="btnrow"><button class="btn primary" type="submit">'+esc(submitLabel)+'</button>'
+    + (formId === "editSeasonForm"
+        ? '<button class="btn ghost" type="button" id="cancelEditSeason">Cancel</button>' : '')
+    + '</div></form>';
+}
+
+function seasonsHTML(d){
+  var seasons = sortedSeasons();
+  var suggestion = suggestedNextSeason();
+  var draft = ui.seasonDraft || suggestion;
+  var out = '<section class="card" id="seasons"><h2>Seasons</h2>'
+    + '<p class="hint">Seasons run for 12 weeks by default, one session a week from the start date. '
+    + 'The January season is <strong>Season 1 at a new club</strong>: numbering restarts there, '
+    + 'whatever seasons came before. Confirm it below — suggested from '
+    + '<strong>Wednesday 6 January 2027</strong>, with the club name blank for you to fill in — '
+    + 'and change the date if your new club starts on a different day. '
+    + 'Mark any week the club does not play (public holiday, weather, pitch unavailable) as '
+    + '<strong>No session</strong>: it stays visible in the calendar, does not count against your '
+    + 'attendance, and does not break a loss streak.</p>';
+
+  if(!seasons.length){
+    out += '<div class="banner info"><strong>No season set up yet</strong>'
+      + 'Confirm Season 1 at your new club below and your 12-week calendar is built for you. '
+      + 'Weigh-ins you add will then pick up their season and week number from their date.</div>';
+  }
+
+  seasons.forEach(function(sn){
+    var st = seasonStatusInfo(sn);
+    var att = seasonAttendance(sn, d.entries);
+    var row = null;
+    d.seasonRows.forEach(function(r){ if(r.seasonDef && r.seasonDef.id === sn.id) row = r; });
+    out += '<div class="season-block"><h3>'+esc(seasonLabel(sn))+' '
+      + '<span class="badge'+(st.state==="current"?"":" blue")+'">'+esc(st.label)+'</span></h3>'
+      + '<div class="small">'+esc(weekdayName(sn.startDate))+'s · '+esc(fmtDate(sn.startDate))
+      + ' to '+esc(fmtDate(seasonEndDate(sn)))+' · '+sn.lengthWeeks+' weeks</div>'
+      + '<div class="season-meta">'
+      + '<span class="badge blue">Attended '+att.attended+' of '+att.played+' sessions held</span>'
+      + '<span class="badge blue">'+att.cancelled+' no-play week'+(att.cancelled===1?"":"s")+'</span>'
+      + (att.remaining ? '<span class="badge blue">'+att.remaining+' week'+(att.remaining===1?"":"s")+' to go</span>' : '')
+      + (row && row.lost != null
+          ? '<span class="badge">'+(row.lost>=0?"−":"+")+fmt(Math.abs(row.lost))+' kg this season</span>' : '')
+      + '</div>'
+      + seasonCalendarHTML(sn, d);
+    if(ui.editingSeasonId === sn.id){
+      out += '<h3>Edit '+esc(seasonLabel(sn))+'</h3>'
+        + '<p class="hint">Changing the start date or length re-derives week numbers from weigh-in '
+        + 'dates. You will be warned first if any weigh-ins would move weeks or fall outside the season.</p>'
+        + seasonFormHTML("editSeasonForm", sn, "Save season");
+    } else {
+      out += '<div class="btnrow" style="margin-top:4px">'
+        + '<button class="btn ghost small" type="button" data-season-edit="'+esc(sn.id)+'" aria-label="Edit '+esc(sn.name)+' start date and length">Edit start date / length</button>'
+        + '<button class="btn danger small" type="button" data-season-delete="'+esc(sn.id)+'" aria-label="Delete '+esc(sn.name)+'">Delete season</button>'
+        + '</div>';
+    }
+    out += '</div>';
+  });
+
+  // Create / start next season
+  var isNewClubDraft = draft.newClub || (!ui.seasonDraft && suggestion.newClub);
+  out += '<h3>'+(isNewClubDraft ? "Season 1 at your new club"
+      : seasons.length ? "Start next season" : "Set up your season")+'</h3>'
+    + '<p class="hint">Check the suggested name, club, start date and length, change anything that does '
+    + 'not match your club, then confirm. Nothing is created until you confirm.'
+    + (isNewClubDraft
+        ? ' This is <strong>Season 1</strong> — numbering restarts at the new club, so it does not '
+          + 'carry on from any earlier seasons. Add your new club name, or leave it blank for now.'
+        : seasons.length ? ' The suggestion rolls on from your latest season at the same club.' : '')
+    + '</p>'
+    + seasonFormHTML("createSeasonForm", draft,
+        isNewClubDraft ? "Confirm Season 1" : seasons.length ? "Confirm & start season" : "Confirm & create season");
+
+  // Summary table
+  var rowsWithData = d.seasonRows.filter(function(r){ return r.count || r.seasonDef; });
+  if(rowsWithData.length){
+    var maxAbs = Math.max.apply(null, rowsWithData.map(function(r){
+      return r.lost == null ? 0 : Math.abs(r.lost);
+    }).concat([0.1]));
+    var bars = rowsWithData.filter(function(r){ return r.lost != null; }).map(function(r){
+      var w = Math.max(2, (Math.abs(r.lost)/maxAbs)*100);
+      return '<div class="season-bar"><div class="sb-head"><span>'+esc(r.label || r.season)+'</span>'
+        + '<span class="'+(r.lost>0?"down":r.lost<0?"up":"flat")+'">'
+        + (r.lost>=0?"−":"+")+fmt(Math.abs(r.lost))+' kg ('+fmt(Math.abs(r.pct),1)+'%)</span></div>'
+        + '<div class="sb-track"><div class="sb-fill'+(r.lost<0?" gain":"")+'" style="width:'+w.toFixed(1)+'%"></div></div></div>';
+    }).join("");
+    var rows = rowsWithData.map(function(r){
+      return '<tr><td data-label="Season"><strong>'+esc(r.label || r.season)+'</strong>'
+        + '<div class="small">'+esc(fmtDate(r.firstDate))+' – '+esc(fmtDate(r.lastDate))
+        + (r.status ? ' · '+esc(r.status.label) : '')+'</div></td>'
+        + '<td class="num" data-label="Start">'+fmt(r.start)+' kg</td>'
+        + '<td class="num" data-label="Latest">'+(r.end==null?"—":fmt(r.end)+' kg')+'</td>'
+        + '<td class="num" data-label="Lost">'+(r.lost==null?"—"
+            :'<span class="'+(r.lost>0?"down":r.lost<0?"up":"flat")+'">'
+             +(r.lost>=0?"−":"+")+fmt(Math.abs(r.lost))+' kg</span>')+'</td>'
+        + '<td class="num" data-label="% lost">'+(r.pct==null?"—":fmt(r.pct,1)+'%')+'</td>'
+        + '<td class="num" data-label="Attended">'+(r.seasonDef
+            ? r.attended+' of '+r.played+' held' : r.count+' weigh-ins')+'</td>'
+        + '<td class="num" data-label="No-play weeks">'+(r.seasonDef ? r.cancelled : "—")+'</td>'
+        + '<td class="num" data-label="Losses">'+r.losses+'</td>'
+        + '<td class="num" data-label="Hat tricks">'+r.hatTricks+'</td>'
+        + '<td class="num" data-label="Penalty tries">'+r.penaltyTries+'</td></tr>';
+    }).join("");
+    out += '<h3>Season summary</h3>'
+      + '<p class="hint">Each season starts from your last weight before it began (your first from '
+      + 'your baseline). Attendance counts only sessions actually held — no-play weeks are excluded.</p>'
+      + bars
+      + '<div style="margin-top:16px"><table class="responsive"><thead><tr>'
+      + '<th>Season</th><th class="num">Start</th><th class="num">Latest</th><th class="num">Lost</th>'
+      + '<th class="num">% lost</th><th class="num">Attended</th><th class="num">No-play</th>'
+      + '<th class="num">Losses</th><th class="num">Hat tricks</th><th class="num">Penalty tries</th>'
+      + '</tr></thead><tbody>'+rows+'</tbody></table></div>';
+  }
+  out += '</section>';
+  return out;
 }
 
 function historyHTML(d){
@@ -928,6 +1439,7 @@ function historyHTML(d){
     return '<li><div class="h-top"><span class="h-weight">'+fmt(e.weight)+' kg</span>'
       + '<span class="'+(change<0?"down":change>0?"up":"flat")+'" style="font-weight:700">'+signed(change)+' kg</span></div>'
       + '<div class="h-meta">'+esc(fmtDate(e.date))+' · '+esc(e.season||"Season 1")
+      + (e.club?' · '+esc(e.club):'')
       + (e.week?' · Week '+esc(e.week):'')
       + (e.waist!=null?' · Waist '+fmt(e.waist)+' cm':'')+'</div>'
       + (badges?'<div class="badges">'+badges+'</div>':'')
@@ -964,16 +1476,28 @@ function summaryText(d){
     lines.push("All milestones reached, including BMI 25.");
   }
   d.seasonRows.forEach(function(r){
-    lines.push(r.season + ": " + fmt(r.start) + " → " + fmt(r.end) + " kg ("
-      + (r.lost>=0?"−":"+") + fmt(Math.abs(r.lost)) + " kg, " + r.count + " weigh-ins, "
-      + r.hatTricks + " hat tricks, " + r.penaltyTries + " penalty tries)");
+    if(r.seasonDef){
+      lines.push((r.label || r.season) + " (" + fmtDate(r.seasonDef.startDate) + ", " + r.lengthWeeks
+        + " weeks, " + r.status.label + "): "
+        + (r.end == null ? "no weigh-ins yet"
+            : fmt(r.start) + " → " + fmt(r.end) + " kg ("
+              + (r.lost>=0?"−":"+") + fmt(Math.abs(r.lost)) + " kg)")
+        + ", attended " + r.attended + " of " + r.played + " sessions held, "
+        + r.cancelled + " no-play week" + (r.cancelled===1?"":"s") + ", "
+        + r.hatTricks + " hat tricks, " + r.penaltyTries + " penalty tries");
+    } else if(r.count){
+      lines.push(r.season + ": " + fmt(r.start) + " → " + fmt(r.end) + " kg ("
+        + (r.lost>=0?"−":"+") + fmt(Math.abs(r.lost)) + " kg, " + r.count + " weigh-ins, "
+        + r.hatTricks + " hat tricks, " + r.penaltyTries + " penalty tries)");
+    }
   });
   return lines.join("\n");
 }
 
 function dataHTML(d){
   return '<section class="card" id="data"><h2>Your data</h2>'
-    + '<p class="hint">Back up, move or share your record. The CSV holds your profile and every weigh-in, '
+    + '<p class="hint">Back up, move or share your record. The CSV holds your profile, every weigh-in, '
+    + 'your season calendars and no-play weeks, '
     + 'and importing it into this page on any device restores your portal.</p>'
     + '<div class="btnrow" style="margin-top:0">'
     + '<button class="btn primary" type="button" id="exportCsv">Export CSV backup</button>'
@@ -1000,8 +1524,8 @@ function dataHTML(d){
 
 function mainHTML(d){
   var nav = '<nav class="chips" aria-label="Sections"><div class="wrap">'
-    + [["#dashboard","At a glance"],["#chart","Chart"],["#add","Add weigh-in"],["#backfill","Previous weigh-ins"],
-       ["#seasons","Seasons"],["#milestones","Milestones"],["#history","History"],["#data","Your data"]]
+    + [["#dashboard","At a glance"],["#chart","Chart"],["#add","Add weigh-in"],["#seasons","Seasons"],
+       ["#backfill","Previous weigh-ins"],["#milestones","Milestones"],["#history","History"],["#data","Your data"]]
       .map(function(l){ return '<a href="'+l[0]+'">'+l[1]+'</a>'; }).join("")
     + '</div></nav>';
   var banners = "";
@@ -1020,18 +1544,54 @@ function mainHTML(d){
       + 'Your baseline is set. Add your first weigh-in below after your next session, and the chart, '
       + 'seasons and milestones will start filling in.</div>';
   }
+  if(!sortedSeasons().length && !state.example){
+    banners += '<div class="banner info"><strong>Confirm Season 1 at your new club</strong>'
+      + 'January is Season 1 at a new club, running 12 weeks from Wednesday 6 January 2027. '
+      + 'Confirm or change it — and add your new club name — in the <a href="#seasons">Seasons section</a>, '
+      + 'and your weekly calendar, no-play weeks and automatic week numbers will follow from it.</div>';
+  } else if(!d.currentSeason && !state.example && suggestedNextSeason().newClub){
+    banners += '<div class="banner info"><strong>Season 1 at your new club starts Wednesday 6 January 2027</strong>'
+      + 'Numbering restarts at the new club. Confirm the 12-week season — and add your new club name — '
+      + 'in the <a href="#seasons">Seasons section</a> whenever you are ready.</div>';
+  } else if(d.currentSeason && !state.example){
+    var cur = d.currentSeason;
+    banners += '<div class="banner info"><strong>'+esc(seasonLabel(cur.season))+': '+esc(cur.status.label)+'</strong>'
+      + (cur.status.state === "upcoming"
+          ? 'First session '+esc(fmtDate(cur.season.startDate))+' ('+esc(weekdayName(cur.season.startDate))+'), '
+            + cur.season.lengthWeeks+' weeks to '+esc(fmtDate(seasonEndDate(cur.season)))+'. '
+            + 'If the club moves the start or a week is called off, update it in the <a href="#seasons">Seasons section</a>.'
+          : 'Sessions on '+esc(weekdayName(cur.season.startDate))+'s until '+esc(fmtDate(seasonEndDate(cur.season)))
+            + '. Mark any week the club does not play in the <a href="#seasons">Seasons section</a>.')
+      + '</div>';
+  }
   return nav + '<main><div class="wrap">' + backupBannerHTML(d) + banners
-    + dashboardHTML(d) + chartHTML(d) + addFormHTML(d) + backfillHTML(d)
-    + seasonsHTML(d) + milestonesHTML(d) + historyHTML(d)
+    + dashboardHTML(d) + chartHTML(d) + addFormHTML(d) + seasonsHTML(d)
+    + backfillHTML(d) + milestonesHTML(d) + historyHTML(d)
     + dataNoteHTML() + dataHTML(d)
     + '</div></main>' + footerHTML();
 }
 
+function captureSeasonDraft(){
+  var form = document.getElementById("createSeasonForm");
+  if(!form) return;
+  var fd = new FormData(form);
+  ui.seasonDraft = {
+    name: String(fd.get("name") || ""),
+    club: String(fd.get("club") || ""),
+    startDate: String(fd.get("startDate") || ""),
+    lengthWeeks: String(fd.get("lengthWeeks") || "12"),
+    newClub: String(fd.get("startDate") || "") === SUGGESTED_NEXT_START
+      && String(fd.get("name") || "").trim() === "Season 1"
+  };
+}
 function render(){
   if(!ui.skipBackfillCapture) captureBackfillRows();
   ui.skipBackfillCapture = false;
+  if(!ui.skipSeasonCapture) captureSeasonDraft();
+  ui.skipSeasonCapture = false;
   var d = derive();
-  if(ui.chartSeason !== "all" && seasonsInOrder(d.entries).indexOf(ui.chartSeason) === -1){
+  if(ui.chartSeason !== "all" && !seasonById(ui.chartSeason) && !seasonByName(ui.chartSeason)
+     && seasonsInOrder(d.entries).indexOf(ui.chartSeason) === -1){
     ui.chartSeason = "all";
   }
   document.getElementById("app").innerHTML =
@@ -1094,7 +1654,8 @@ function download(filename, text, type){
 
 /* ---------- CSV ---------- */
 var CSV_COLUMNS = ["type","date","weight_kg","waist_cm","season","week","hat_trick","penalty_try",
-  "achievement","note","name","club","team","height_cm","baseline_weight_kg","baseline_waist_cm","baseline_date"];
+  "achievement","note","name","club","team","height_cm","baseline_weight_kg","baseline_waist_cm","baseline_date",
+  "season_start_date","season_length_weeks","no_play_week","no_play_reason","no_play_note","season_club"];
 function csvCell(v){
   var s = v == null ? "" : String(v);
   return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
@@ -1106,9 +1667,21 @@ function exportCSV(){
     height_cm:p.heightCm, baseline_weight_kg:p.baselineWeight,
     baseline_waist_cm:p.baselineWaist==null?"":p.baselineWaist, baseline_date:p.baselineDate};
   rows.push(CSV_COLUMNS.map(function(c){ return csvCell(profileRow[c]); }).join(","));
+  sortedSeasons().forEach(function(sn){
+    var srow = {type:"season", season:sn.name, season_club:sn.club||"",
+      season_start_date:sn.startDate, season_length_weeks:sn.lengthWeeks};
+    rows.push(CSV_COLUMNS.map(function(c){ return csvCell(srow[c]); }).join(","));
+    Object.keys(sn.noPlay || {}).sort(function(a,b){ return a-b; }).forEach(function(wk){
+      var info = sn.noPlay[wk];
+      var nrow = {type:"no_play", date:seasonSessionDate(sn, +wk), season:sn.name, season_club:sn.club||"",
+        no_play_week:wk, no_play_reason:info.reason, no_play_note:info.note || ""};
+      rows.push(CSV_COLUMNS.map(function(c){ return csvCell(nrow[c]); }).join(","));
+    });
+  });
   sortedEntries().forEach(function(e){
     var row = {type:"weigh_in", date:e.date, weight_kg:e.weight,
-      waist_cm:e.waist==null?"":e.waist, season:e.season||"Season 1", week:e.week==null?"":e.week,
+      waist_cm:e.waist==null?"":e.waist, season:e.season||"Season 1", season_club:e.club||"",
+      week:e.week==null?"":e.week,
       hat_trick:e.hatTrick?"yes":"no", penalty_try:e.penaltyTry?"yes":"no",
       achievement:e.achievement||"", note:e.note||""};
     rows.push(CSV_COLUMNS.map(function(c){ return csvCell(row[c]); }).join(","));
@@ -1160,7 +1733,7 @@ function validateImport(text){
   if(idx("date") === -1 || idx(weightCol) === -1){
     return {errors:["Could not find the expected columns. The file needs at least “date” and “weight_kg” columns — a CSV exported from this portal has everything."]};
   }
-  var profile = null, entries = [];
+  var profile = null, entries = [], seasons = [], noPlayRows = [];
   for(var r=1;r<rows.length;r++){
     var cells = rows[r];
     function get(name){ var i = idx(name); return i === -1 ? "" : String(cells[i]||"").trim(); }
@@ -1175,6 +1748,22 @@ function validateImport(text){
       if(!parseDate(get("baseline_date"))) errors.push("Profile row: baseline_date must be a date like 2026-01-05.");
       profile = { name:get("name"), club:get("club"), team:get("team"), heightCm:height,
         baselineWeight:baseW, baselineWaist:baseWaist, baselineDate:get("baseline_date") };
+    } else if(type === "season"){
+      var sName = get("season"), sStart = get("season_start_date") || get("date");
+      var sLen = get("season_length_weeks") === "" ? 12 : Math.round(num(get("season_length_weeks")));
+      var sRowNo = r+1;
+      if(!sName){ errors.push("Row "+sRowNo+": season row needs a season name."); continue; }
+      if(!parseDate(sStart)){ errors.push("Row "+sRowNo+": season_start_date must be a date like 2027-01-06."); continue; }
+      if(!isFinite(sLen) || sLen < 1 || sLen > 52){ errors.push("Row "+sRowNo+": season_length_weeks must be between 1 and 52."); continue; }
+      seasons.push({ id:uid(), name:sName, club:get("season_club"), startDate:sStart, lengthWeeks:sLen, noPlay:{} });
+    } else if(type === "no_play"){
+      var nWeek = Math.round(num(get("no_play_week") || get("week")));
+      if(!get("season") || !isFinite(nWeek) || nWeek < 1 || nWeek > 52){
+        errors.push("Row "+(r+1)+": no_play row needs a season and a valid no_play_week."); continue;
+      }
+      noPlayRows.push({ season:get("season"), club:get("season_club"), week:nWeek,
+        reason: NO_PLAY_REASONS[get("no_play_reason")] ? get("no_play_reason") : "other",
+        note: get("no_play_note") || get("note") });
     } else if(type === "weigh_in" || type === ""){
       var date = get("date"), weight = num(get(weightCol));
       var waist = get(waistCol) === "" ? null : num(get(waistCol));
@@ -1185,7 +1774,7 @@ function validateImport(text){
       if(waist != null && (waist < 40 || waist > 250)){ errors.push("Row "+rowNo+": waist_cm looks wrong."); continue; }
       if(week != null && (week < 1 || week > 60)){ errors.push("Row "+rowNo+": week must be between 1 and 60."); continue; }
       entries.push({ id:uid(), date:date, weight:weight, waist:waist,
-        season:get("season") || "Season 1", week:week,
+        season:get("season") || "Season 1", club:get("season_club"), week:week,
         hatTrick:truthy(get("hat_trick")), penaltyTry:truthy(get("penalty_try")),
         achievement:get("achievement"), note:get("note") });
     } else {
@@ -1195,7 +1784,32 @@ function validateImport(text){
   if(!profile && !state.profile){
     errors.push("This file has weigh-ins but no profile row, and no portal is set up yet. Set up your portal first, then import again to add the weigh-ins.");
   }
-  return {errors:errors, profile:profile, entries:entries};
+  // Attach no-play weeks to their season definitions; a no-play row for a
+  // season the file does not define is kept by inferring that season later
+  // only if weigh-ins use the label, otherwise it is reported.
+  noPlayRows.forEach(function(np){
+    var target = null;
+    seasons.forEach(function(sn){
+      if(sn.name === np.season && (sn.club || "") === (np.club || "")) target = sn;
+    });
+    if(!target) seasons.forEach(function(sn){ if(!target && sn.name === np.season) target = sn; });
+    if(target){
+      if(np.week <= target.lengthWeeks) target.noPlay[np.week] = {reason:np.reason, note:np.note};
+    } else {
+      errors.push("No-play week "+np.week+" refers to \u201c"+np.season+"\u201d, which has no season row in the file.");
+    }
+  });
+  var cleanedSeasons = cleanSeasons(seasons);
+  entries.forEach(function(e){
+    var matches = cleanedSeasons.filter(function(sn){ return sn.name === e.season; });
+    var match = null;
+    matches.forEach(function(sn){ if((sn.club || "") === (e.club || "")) match = sn; });
+    if(!match) matches.forEach(function(sn){
+      if(!match && seasonWeekForDate(sn, e.date) != null) match = sn;
+    });
+    if(match){ e.seasonId = match.id; e.club = match.club || ""; }
+  });
+  return {errors:errors, profile:profile, entries:entries, seasons:cleanedSeasons};
 }
 
 function handleImportFile(file){
@@ -1215,7 +1829,11 @@ function handleImportFile(file){
     ui.pendingImport = result;
     var summary = "<p>The file contains "
       + (result.profile ? "a profile for <strong>"+esc(result.profile.name)+"</strong> and " : "")
-      + "<strong>"+result.entries.length+" weigh-in"+(result.entries.length===1?"":"s")+"</strong>.</p>";
+      + "<strong>"+result.entries.length+" weigh-in"+(result.entries.length===1?"":"s")+"</strong>"
+      + (result.seasons && result.seasons.length
+          ? ", plus <strong>"+result.seasons.length+" season calendar"
+            +(result.seasons.length===1?"":"s")+"</strong> (with any no-play weeks)" : "")
+      + ".</p>";
     if(state.profile){
       summary += "<p>Your current portal has "+state.entries.length+" weigh-in"
         + (state.entries.length===1?"":"s")+". <strong>Replace</strong> swaps everything for the file\u2019s contents. "
@@ -1247,25 +1865,57 @@ function applyImport(mode){
     state = {
       profile: imp.profile || state.profile,
       entries: imp.entries,
+      seasons: (imp.seasons && imp.seasons.length) ? imp.seasons
+        : inferSeasonsFromEntries(imp.entries, []),
       example: false,
       backup: { lastExportDate: todayISO(), snoozeUntil: null,
         firstUseDate: prevBackup.firstUseDate || todayISO() }
     };
     ui.editingId = null; ui.chartSeason = "all"; ui.selectedPoint = null;
     ui.backfillRows = null; ui.skipBackfillCapture = true;
+    ui.seasonDraft = null; ui.skipSeasonCapture = true; ui.editingSeasonId = null;
     save(); render();
     toast("Portal imported — "+imp.entries.length+" weigh-ins");
   } else {
     var existing = {};
     state.entries.forEach(function(e){
-      existing[e.date+"|"+e.weight+"|"+(e.season||"Season 1")] = true;
+      existing[e.date+"|"+e.weight+"|"+(e.season||"Season 1")+"|"+(e.club||"")] = true;
+    });
+    // Merge season calendars: add new ones, merge no-play weeks into
+    // seasons that already exist (existing start/length win).
+    if(!state.seasons) state.seasons = [];
+    (imp.seasons || []).forEach(function(sn){
+      var existingSeason = null;
+      (state.seasons || []).forEach(function(x){
+        if(x.name === sn.name && (x.club || "") === (sn.club || "")
+           && x.startDate === sn.startDate) existingSeason = x;
+      });
+      if(!existingSeason) state.seasons.push(sn);
+      else {
+        Object.keys(sn.noPlay || {}).forEach(function(wk){
+          if(+wk <= existingSeason.lengthWeeks && !existingSeason.noPlay[wk]){
+            existingSeason.noPlay[wk] = sn.noPlay[wk];
+          }
+        });
+      }
+    });
+    // Point imported weigh-ins at the merged season definitions.
+    imp.entries.forEach(function(e){
+      if(e.seasonId){
+        var def = null;
+        (state.seasons || []).forEach(function(x){
+          if(x.name === e.season && (x.club || "") === (e.club || "")) def = x;
+        });
+        if(def) e.seasonId = def.id;
+      }
     });
     var added = 0;
     imp.entries.forEach(function(e){
-      var key = e.date+"|"+e.weight+"|"+(e.season||"Season 1");
+      var key = e.date+"|"+e.weight+"|"+(e.season||"Season 1")+"|"+(e.club||"");
       if(!existing[key]){ state.entries.push(e); existing[key] = true; added++; }
     });
     state.example = false;
+    ensureSeasons();
     ensureBackup().lastExportDate = todayISO();
     ensureBackup().snoozeUntil = null;
     ui.selectedPoint = null;
@@ -1277,7 +1927,8 @@ function applyImport(mode){
 /* ---------- example data (fictional) ---------- */
 function loadExample(){
   function e(date, weight, waist, season, week, extra){
-    var entry = {id:uid(), date:date, weight:weight, waist:waist, season:season, week:week,
+    var entry = {id:uid(), date:date, weight:weight, waist:waist, season:season,
+      club:"Example Rugby Club", week:week,
       hatTrick:false, penaltyTry:false, achievement:"", note:""};
     if(extra) for(var k in extra) entry[k] = extra[k];
     return entry;
@@ -1288,27 +1939,40 @@ function loadExample(){
       : { lastExportDate:null, snoozeUntil:null, firstUseDate:todayISO() },
     profile: { name:"Jamie Example", club:"Example Rugby Club", team:"Example XV",
       heightCm:178, baselineWeight:118.4, baselineWaist:124, baselineDate:"2025-01-06" },
+    seasons: [
+      { id:uid(), name:"Season 1", club:"Example Rugby Club", startDate:"2025-01-13", lengthWeeks:12,
+        noPlay:{ 5:{reason:"public-holiday", note:""} } },
+      { id:uid(), name:"Season 2", club:"Example Rugby Club", startDate:"2025-09-08", lengthWeeks:12, noPlay:{} }
+    ],
     entries: [
       e("2025-01-13",117.1,123,"Season 1",1),
       e("2025-01-20",116.8,null,"Season 1",2),
       e("2025-01-27",115.2,121,"Season 1",3,{hatTrick:true,note:"First hat trick of the season."}),
       e("2025-02-03",115.6,null,"Season 1",4),
-      e("2025-02-10",114.0,120,"Season 1",5),
-      e("2025-02-17",113.3,null,"Season 1",6),
-      e("2025-02-24",112.1,118,"Season 1",7,{achievement:"Player of the match"}),
-      e("2025-03-03",111.8,null,"Season 1",8),
-      e("2025-03-10",110.9,117,"Season 1",9),
-      e("2025-03-17",110.2,116,"Season 1",10,{penaltyTry:true}),
-      e("2025-09-08",111.0,117,"Season 2",1,{note:"Back after the summer break."}),
-      e("2025-09-15",109.8,null,"Season 2",2),
-      e("2025-09-22",108.9,115,"Season 2",3,{hatTrick:true}),
-      e("2025-09-29",108.4,null,"Season 2",4),
-      e("2025-10-06",107.2,114,"Season 2",5),
-      e("2025-10-13",106.8,113,"Season 2",6)
+      // Week 5 (10 Feb) was a public holiday — no session, no weigh-in.
+      e("2025-02-17",114.0,120,"Season 1",6),
+      e("2025-02-24",113.3,null,"Season 1",7),
+      e("2025-03-03",112.1,118,"Season 1",8,{achievement:"Player of the match"}),
+      e("2025-03-10",111.8,null,"Season 1",9),
+      e("2025-03-17",110.9,117,"Season 1",10),
+      e("2025-03-24",110.2,116,"Season 1",11,{penaltyTry:true}),
+      e("2025-03-31",109.6,115,"Season 1",12),
+      e("2025-09-08",110.4,116,"Season 2",1,{note:"Back after the summer break."}),
+      e("2025-09-15",109.1,null,"Season 2",2),
+      e("2025-09-22",108.2,114,"Season 2",3,{hatTrick:true}),
+      e("2025-09-29",107.7,null,"Season 2",4),
+      e("2025-10-06",106.5,113,"Season 2",5),
+      e("2025-10-13",106.1,112,"Season 2",6)
     ]
   };
+  state.entries.forEach(function(entry){
+    state.seasons.forEach(function(sn){
+      if(sn.name === entry.season) entry.seasonId = sn.id;
+    });
+  });
   ui.editingId = null; ui.chartSeason = "all"; ui.selectedPoint = null; ui.showSettings = false;
   ui.backfillRows = null; ui.skipBackfillCapture = true;
+  ui.seasonDraft = null; ui.skipSeasonCapture = true; ui.editingSeasonId = null;
   save(); render();
   window.scrollTo(0,0);
   toast("Example data loaded — reset any time to start your own");
@@ -1350,9 +2014,10 @@ function bind(d){
       ev.preventDefault();
       var res = readProfileForm(setupForm);
       if(res.errors.length){ showErrors(res.errors); return; }
-      state = { profile:res.profile, entries:[], example:false,
+      state = { profile:res.profile, entries:[], seasons:[], example:false,
         backup:{ lastExportDate:null, snoozeUntil:null, firstUseDate:todayISO() } };
       ui.backfillRows = null; ui.skipBackfillCapture = true;
+      ui.seasonDraft = null; ui.skipSeasonCapture = true; ui.editingSeasonId = null;
       save(); render(); window.scrollTo(0,0);
       toast("Your portal is ready, "+res.profile.name.split(" ")[0]);
     });
@@ -1379,44 +2044,84 @@ function bind(d){
     if(el) el.scrollIntoView();
   });
 
+  var useNextSession = document.getElementById("useNextSession");
+  if(useNextSession) useNextSession.addEventListener("click", function(){
+    var dateInput = document.querySelector('#entryForm input[name="date"]');
+    if(dateInput) dateInput.value = useNextSession.getAttribute("data-date");
+    var w = document.querySelector('#entryForm input[name="weight"]');
+    if(w) w.focus();
+  });
+
   var entryForm = document.getElementById("entryForm");
   if(entryForm){
     entryForm.addEventListener("submit", function(ev){
       ev.preventDefault();
       var fd = new FormData(entryForm);
+      var weekRaw = String(fd.get("week")||"").trim();
       var entry = {
         id: ui.editingId || uid(),
         date: String(fd.get("date")||"").trim(),
         weight: num(fd.get("weight")),
         waist: String(fd.get("waist")||"").trim() === "" ? null : num(fd.get("waist")),
-        season: String(fd.get("season")||"").trim() || "Season 1",
-        week: String(fd.get("week")||"").trim() === "" ? null : Math.round(num(fd.get("week"))),
+        season: "",
+        week: weekRaw === "" ? null : Math.round(num(weekRaw)),
         hatTrick: fd.get("hatTrick") === "on",
         penaltyTry: fd.get("penaltyTry") === "on",
         achievement: String(fd.get("achievement")||"").trim(),
         note: String(fd.get("note")||"").trim()
       };
+      var seasonChoice = String(fd.get("season")||"auto").trim();
       var errors = [];
       if(!parseDate(entry.date)) errors.push("Please choose the weigh-in date.");
       if(entry.weight == null || entry.weight < 30 || entry.weight > 400)
         errors.push("Weight must be between 30 and 400 kg.");
       if(entry.waist != null && (entry.waist < 40 || entry.waist > 250))
         errors.push("Waist looks wrong — check it is in centimetres.");
-      if(entry.week != null && (entry.week < 1 || entry.week > 60))
-        errors.push("Week number must be between 1 and 60.");
-      if(errors.length){ showErrors(errors); return; }
-      if(ui.editingId){
-        state.entries = state.entries.map(function(e){ return e.id === entry.id ? entry : e; });
-        ui.editingId = null;
-        toast("Weigh-in updated");
-      } else {
-        state.entries.push(entry);
-        toast("Weigh-in added — "+fmt(entry.weight)+" kg");
+      if(entry.week != null && (entry.week < 1 || entry.week > 52))
+        errors.push("Week number must be between 1 and 52.");
+      var assigned = errors.length ? null
+        : assignFromDate(entry.date, seasonChoice, entry.week);
+      if(assigned && assigned.seasonDef && assigned.week != null
+         && assigned.week > assigned.seasonDef.lengthWeeks){
+        errors.push(assigned.seasonDef.name + " is " + assigned.seasonDef.lengthWeeks
+          + " weeks long, so week " + assigned.week + " does not exist. "
+          + "Clear the week number to fill it in from the date, or pick Off-season.");
       }
-      ui.selectedPoint = null;
-      save(); render();
-      var dash = document.getElementById("dashboard");
-      if(dash) dash.scrollIntoView();
+      if(errors.length){ showErrors(errors); return; }
+      entry.season = assigned.season;
+      entry.seasonId = assigned.seasonId;
+      entry.club = assigned.club;
+      entry.week = assigned.week;
+
+      function commit(){
+        if(ui.editingId){
+          state.entries = state.entries.map(function(e){ return e.id === entry.id ? entry : e; });
+          ui.editingId = null;
+          toast("Weigh-in updated — " + (assigned.seasonDef ? seasonLabel(assigned.seasonDef) : entry.season)
+            + (entry.week ? " week " + entry.week : ""));
+        } else {
+          state.entries.push(entry);
+          toast("Weigh-in added — "+fmt(entry.weight)+" kg · "
+            + (assigned.seasonDef ? seasonLabel(assigned.seasonDef) : entry.season)
+            + (entry.week ? " week " + entry.week : ""));
+        }
+        ui.selectedPoint = null;
+        save(); render();
+        var dash = document.getElementById("dashboard");
+        if(dash) dash.scrollIntoView();
+      }
+      if(assigned.noPlay){
+        showModal("That week had no session",
+          "<p>"+esc(fmtDate(entry.date))+" falls in <strong>"+esc(seasonLabel(assigned.seasonDef))
+          + " week "+assigned.week+"</strong>, which is marked as no session ("
+          + esc(noPlayLabel(assigned.noPlay))+").</p>"
+          + "<p>If you weighed in anyway — at home, say — save it and it will still count "
+          + "towards your record. Otherwise go back and check the date.</p>",
+          [{label:"Go back and check"},
+           {label:"Save anyway", kind:"primary", onClick:commit}]);
+      } else {
+        commit();
+      }
     });
   }
   var cancelEdit = document.getElementById("cancelEdit");
@@ -1522,25 +2227,39 @@ function bind(d){
         if(String(r.season).trim() !== "") carrySeason = String(r.season).trim();
         if(blank) return;
         var rowNo = i + 1;
+        var seasonChoice = String(r.season).trim() || carrySeason || "auto";
+        var weekOverride = String(r.week).trim() === "" ? null : Math.round(num(r.week));
+        var assigned = parseDate(String(r.date).trim())
+          ? assignFromDate(String(r.date).trim(), seasonChoice, weekOverride)
+          : { season: seasonChoice === "auto" ? OFF_SEASON : seasonChoice,
+              seasonId:null, club:"", week: weekOverride, seasonDef:null, noPlay:null };
         var entry = {
           id: uid(),
           date: String(r.date).trim(),
           weight: num(r.weight),
           waist: String(r.waist).trim() === "" ? null : num(r.waist),
-          season: String(r.season).trim() || carrySeason || "Season 1",
-          week: String(r.week).trim() === "" ? null : Math.round(num(r.week)),
+          season: assigned.season,
+          seasonId: assigned.seasonId,
+          club: assigned.club,
+          week: assigned.week,
           hatTrick: !!r.hatTrick,
           penaltyTry: !!r.penaltyTry,
           achievement: "",
           note: String(r.note).trim()
         };
+        entry._noPlay = assigned.noPlay;
+        entry._seasonDef = assigned.seasonDef;
         if(!parseDate(entry.date)) errors.push("Row "+rowNo+": please choose a valid date.");
         if(entry.weight == null || entry.weight < 30 || entry.weight > 400)
           errors.push("Row "+rowNo+": weight must be between 30 and 400 kg.");
         if(entry.waist != null && (entry.waist < 40 || entry.waist > 250))
           errors.push("Row "+rowNo+": waist looks wrong — check it is in centimetres.");
-        if(entry.week != null && (entry.week < 1 || entry.week > 60))
-          errors.push("Row "+rowNo+": week number must be between 1 and 60.");
+        if(entry.week != null && (entry.week < 1 || entry.week > 52))
+          errors.push("Row "+rowNo+": week number must be between 1 and 52.");
+        if(entry._seasonDef && entry.week != null && entry.week > entry._seasonDef.lengthWeeks)
+          errors.push("Row "+rowNo+": "+entry._seasonDef.name+" is "
+            + entry._seasonDef.lengthWeeks+" weeks long, so week "+entry.week
+            + " does not exist. Clear the week to fill it in from the date.");
         toAdd.push(entry);
       });
       if(!toAdd.length && !errors.length)
@@ -1564,6 +2283,14 @@ function bind(d){
         seenInBatch[entry.date] = true;
       });
 
+      toAdd.forEach(function(entry){
+        if(entry._noPlay){
+          dupMsgs.push(fmtDate(entry.date)+" falls in "+entry.season+" week "+entry.week
+            +", marked as no session ("+noPlayLabel(entry._noPlay)+").");
+        }
+        delete entry._noPlay;
+        delete entry._seasonDef;
+      });
       function commit(){
         toAdd.forEach(function(entry){ state.entries.push(entry); });
         ui.backfillRows = null; ui.skipBackfillCapture = true;
@@ -1575,8 +2302,8 @@ function bind(d){
       }
       if(dupMsgs.length){
         showModal("Check these dates",
-          "<p>Some of these dates are already in your record. Saving will keep both entries — "
-          + "only do that if they really are separate weigh-ins.</p><ul>"
+          "<p>Some of these rows need a second look — a date already in your record, or a week "
+          + "the club did not play. Saving keeps them all; only do that if they are right.</p><ul>"
           + dupMsgs.map(function(m){ return "<li>"+esc(m)+"</li>"; }).join("") + "</ul>",
           [{label:"Go back and check"},
            {label:"Save anyway", kind:"primary", onClick:commit}]);
@@ -1585,6 +2312,276 @@ function bind(d){
       }
     });
   }
+
+
+  /* ----- season management ----- */
+  function readSeasonForm(form){
+    var fd = new FormData(form);
+    var values = {
+      name: String(fd.get("name") || "").trim(),
+      club: String(fd.get("club") || "").trim(),
+      startDate: String(fd.get("startDate") || "").trim(),
+      lengthWeeks: Math.round(num(fd.get("lengthWeeks")))
+    };
+    var errors = [];
+    if(!values.name) errors.push("Please give the season a name, e.g. Season 1.");
+    if(values.name === OFF_SEASON) errors.push("That name is reserved for off-season weigh-ins — pick another.");
+    if(!parseDate(values.startDate)) errors.push("Please confirm the season start date (the Week 1 session).");
+    if(!isFinite(values.lengthWeeks) || values.lengthWeeks < 1 || values.lengthWeeks > 52)
+      errors.push("Season length must be between 1 and 52 weeks (12 is standard).");
+    return { values:values, errors:errors };
+  }
+  function overlappingSeason(startDate, lengthWeeks, excludeId){
+    var end = addDaysISO(startDate, lengthWeeks*7 - 1);
+    var found = null;
+    sortedSeasons().forEach(function(sn){
+      if(found || sn.id === excludeId) return;
+      var snEnd = addDaysISO(sn.startDate, sn.lengthWeeks*7 - 1);
+      if(startDate <= snEnd && sn.startDate <= end) found = sn;
+    });
+    return found;
+  }
+  // Live session-day readout on season forms.
+  ["createSeasonForm","editSeasonForm"].forEach(function(formId){
+    var form = document.getElementById(formId);
+    if(!form) return;
+    var dateInput = form.querySelector('[name="startDate"]');
+    var readout = document.querySelector('[data-weekday-for="'+formId+'"]');
+    if(dateInput && readout){
+      dateInput.addEventListener("change", function(){
+        readout.textContent = parseDate(dateInput.value)
+          ? weekdayName(dateInput.value) + "s, weekly from " + fmtDate(dateInput.value)
+          : "Pick a start date";
+      });
+    }
+  });
+
+  var createSeasonForm = document.getElementById("createSeasonForm");
+  if(createSeasonForm){
+    createSeasonForm.addEventListener("submit", function(ev){
+      ev.preventDefault();
+      var res = readSeasonForm(createSeasonForm);
+      if(res.errors.length){ showErrors(res.errors); return; }
+      var v = res.values;
+      var duplicate = null;
+      (state.seasons || []).forEach(function(sn){
+        if(sn.name === v.name && (sn.club || "") === v.club && sn.startDate === v.startDate) duplicate = sn;
+      });
+      if(duplicate){
+        showErrors(["There is already a "+seasonLabel(duplicate)+" starting "+fmtDate(v.startDate)
+          +". Edit that one instead. (The same season name at a different club is fine — numbering restarts at a new club.)"]);
+        return;
+      }
+      function commit(){
+        var sn = { id:uid(), name:v.name, club:v.club, startDate:v.startDate,
+          lengthWeeks:v.lengthWeeks, noPlay:{} };
+        if(!state.seasons) state.seasons = [];
+        state.seasons.push(sn);
+        // Pull in off-season weigh-ins that fall inside the new calendar.
+        var pulled = 0;
+        state.entries.forEach(function(e){
+          if((e.season || OFF_SEASON) === OFF_SEASON){
+            var wk = seasonWeekForDate(sn, e.date);
+            if(wk != null){ e.season = sn.name; e.seasonId = sn.id; e.club = sn.club; e.week = wk; pulled++; }
+          }
+        });
+        ui.seasonDraft = null; ui.skipSeasonCapture = true;
+        ui.selectedPoint = null;
+        save(); render();
+        var el = document.getElementById("seasons");
+        if(el) el.scrollIntoView();
+        toast(seasonLabel(sn) + " confirmed — Week 1 on " + fmtDate(v.startDate)
+          + (pulled ? " · " + pulled + " weigh-in" + (pulled===1?"":"s") + " assigned to it" : ""));
+      }
+      var overlap = overlappingSeason(v.startDate, v.lengthWeeks, null);
+      if(overlap){
+        showModal("This overlaps "+overlap.name,
+          "<p>The new season ("+esc(fmtDate(v.startDate))+" for "+v.lengthWeeks+" weeks) overlaps "
+          + esc(overlap.name)+" ("+esc(fmtDate(overlap.startDate))+" to "
+          + esc(fmtDate(seasonEndDate(overlap)))+"). Weigh-ins in the overlap will be assigned to "
+          + "the earlier season unless you override them.</p><p>Create it anyway?</p>",
+          [{label:"Go back and check"},
+           {label:"Create anyway", kind:"primary", onClick:commit}]);
+      } else {
+        commit();
+      }
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-season-edit]"), function(btn){
+    btn.addEventListener("click", function(){
+      ui.editingSeasonId = btn.getAttribute("data-season-edit");
+      render();
+      var form = document.getElementById("editSeasonForm");
+      if(form){
+        form.scrollIntoView({block:"center"});
+        var dateInput = form.querySelector('[name="startDate"]');
+        if(dateInput) dateInput.focus();
+      }
+    });
+  });
+  var cancelEditSeason = document.getElementById("cancelEditSeason");
+  if(cancelEditSeason) cancelEditSeason.addEventListener("click", function(){
+    ui.editingSeasonId = null; render();
+    var el = document.getElementById("seasons");
+    if(el) el.scrollIntoView();
+  });
+
+  var editSeasonForm = document.getElementById("editSeasonForm");
+  if(editSeasonForm && ui.editingSeasonId){
+    editSeasonForm.addEventListener("submit", function(ev){
+      ev.preventDefault();
+      var sn = null;
+      (state.seasons || []).forEach(function(x){ if(x.id === ui.editingSeasonId) sn = x; });
+      if(!sn) return;
+      var res = readSeasonForm(editSeasonForm);
+      if(res.errors.length){ showErrors(res.errors); return; }
+      var v = res.values;
+      var clash = null;
+      (state.seasons || []).forEach(function(x){
+        if(x.id !== sn.id && x.name === v.name && (x.club || "") === v.club
+           && x.startDate === v.startDate) clash = x;
+      });
+      if(clash){
+        showErrors(["There is already a "+seasonLabel(clash)+" starting "+fmtDate(v.startDate)+"."]);
+        return;
+      }
+      var probe = { name:v.name, club:v.club, startDate:v.startDate, lengthWeeks:v.lengthWeeks, noPlay:{} };
+      var moved = [], droppedNoPlay = 0;
+      state.entries.forEach(function(e){
+        if(!entryInSeason(e, sn)) return;
+        var newWeek = seasonWeekForDate(probe, e.date);
+        if(newWeek !== e.week) moved.push({ entry:e, newWeek:newWeek });
+      });
+      Object.keys(sn.noPlay || {}).forEach(function(wk){
+        if(+wk > v.lengthWeeks) droppedNoPlay++;
+      });
+      function commit(){
+        var memberIds = {};
+        state.entries.forEach(function(e){
+          if(entryInSeason(e, sn) || e.seasonId === sn.id) memberIds[e.id] = true;
+        });
+        sn.name = v.name; sn.club = v.club; sn.startDate = v.startDate; sn.lengthWeeks = v.lengthWeeks;
+        Object.keys(sn.noPlay || {}).forEach(function(wk){
+          if(+wk > v.lengthWeeks) delete sn.noPlay[wk];
+        });
+        state.entries.forEach(function(e){
+          if(memberIds[e.id]){
+            var wk = seasonWeekForDate(sn, e.date);
+            if(wk == null){ e.season = OFF_SEASON; e.seasonId = null; e.club = ""; e.week = null; }
+            else { e.season = sn.name; e.seasonId = sn.id; e.club = sn.club; e.week = wk; }
+          } else if((e.season || OFF_SEASON) === OFF_SEASON && !e.seasonId){
+            var wk2 = seasonWeekForDate(sn, e.date);
+            if(wk2 != null){ e.season = sn.name; e.seasonId = sn.id; e.club = sn.club; e.week = wk2; }
+          }
+        });
+        ui.editingSeasonId = null; ui.selectedPoint = null;
+        save(); render();
+        var el = document.getElementById("seasons");
+        if(el) el.scrollIntoView();
+        toast(seasonLabel(sn) + " updated — Week 1 on " + fmtDate(sn.startDate));
+      }
+      if(moved.length || droppedNoPlay){
+        var items = moved.slice(0,8).map(function(m){
+          return "<li>"+fmt(m.entry.weight)+" kg on "+esc(fmtDate(m.entry.date))
+            + ": week "+(m.entry.week || "—")+" → "
+            + (m.newWeek == null ? "outside the season (becomes off-season)" : "week "+m.newWeek)
+            + "</li>";
+        }).join("");
+        showModal("Weigh-ins will move weeks",
+          "<p>Changing "+esc(sn.name)+" to start "+esc(fmtDate(v.startDate))+" over "
+          + v.lengthWeeks+" weeks re-derives week numbers from weigh-in dates. "
+          + moved.length+" weigh-in"+(moved.length===1?"":"s")+" would move"
+          + (droppedNoPlay ? ", and "+droppedNoPlay+" no-play week"
+              +(droppedNoPlay===1?"":"s")+" beyond the new length would be removed" : "")
+          + ":</p><ul>"+items+"</ul>"
+          + (moved.length > 8 ? "<p>…and "+(moved.length-8)+" more.</p>" : "")
+          + "<p>No weigh-ins are deleted. Continue?</p>",
+          [{label:"Go back and check"},
+           {label:"Save and re-derive weeks", kind:"primary", onClick:commit}]);
+      } else {
+        commit();
+      }
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-season-delete]"), function(btn){
+    btn.addEventListener("click", function(){
+      var sn = null;
+      (state.seasons || []).forEach(function(x){
+        if(x.id === btn.getAttribute("data-season-delete")) sn = x;
+      });
+      if(!sn) return;
+      var count = state.entries.filter(function(e){ return entryInSeason(e, sn); }).length;
+      showModal("Delete "+seasonLabel(sn)+"?",
+        "<p>This removes the season calendar and its no-play weeks. "
+        + (count ? "Its "+count+" weigh-in"+(count===1?"":"s")
+            +" will be kept and labelled off-season — nothing is deleted from your record."
+          : "There are no weigh-ins in it.")
+        + "</p>",
+        [{label:"Cancel"},
+         {label:"Delete season", kind:"danger", onClick:function(){
+            state.seasons = state.seasons.filter(function(x){ return x.id !== sn.id; });
+            state.entries.forEach(function(e){
+              if(entryInSeason(e, sn)){ e.season = OFF_SEASON; e.seasonId = null; e.club = ""; e.week = null; }
+            });
+            if(ui.chartSeason === sn.id) ui.chartSeason = "all";
+            if(ui.editingSeasonId === sn.id) ui.editingSeasonId = null;
+            ui.selectedPoint = null;
+            save(); render(); toast(seasonLabel(sn) + " deleted — weigh-ins kept as off-season");
+         }}]);
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-noplay-set]"), function(btn){
+    btn.addEventListener("click", function(){
+      var sn = null;
+      (state.seasons || []).forEach(function(x){
+        if(x.id === btn.getAttribute("data-noplay-set")) sn = x;
+      });
+      if(!sn) return;
+      var week = parseInt(btn.getAttribute("data-week"), 10);
+      var entry = entryForWeek(sn, week, sortedEntries());
+      var reasonOpts = Object.keys(NO_PLAY_REASONS).map(function(key){
+        return '<option value="'+key+'">'+NO_PLAY_REASONS[key]+'</option>';
+      }).join("");
+      showModal("No session — "+seasonLabel(sn)+" week "+week,
+        "<p>The club does not play on <strong>"+esc(fmtDate(seasonSessionDate(sn, week)))
+        + "</strong>. This week will stay in the calendar, will not count against your "
+        + "attendance, and will not break a loss streak.</p>"
+        + (entry ? "<p><strong>Note:</strong> you have a weigh-in recorded this week ("
+            + fmt(entry.weight)+" kg on "+esc(fmtDate(entry.date))+"). It will be kept.</p>" : "")
+        + '<label class="field">Reason<select id="noPlayReason" aria-label="Reason">'
+        + reasonOpts + '</select></label>'
+        + '<label class="field" style="margin-top:10px">Detail <span class="opt">(optional)</span>'
+        + '<input type="text" id="noPlayNote" aria-label="Detail" placeholder="e.g. Frozen pitch"></label>',
+        [{label:"Cancel"},
+         {label:"Mark as no session", kind:"primary", onClick:function(){
+            var reasonEl = document.getElementById("noPlayReason");
+            var noteEl = document.getElementById("noPlayNote");
+            if(!sn.noPlay) sn.noPlay = {};
+            sn.noPlay[week] = {
+              reason: reasonEl && NO_PLAY_REASONS[reasonEl.value] ? reasonEl.value : "other",
+              note: noteEl ? noteEl.value.trim() : ""
+            };
+            save(); render();
+            toast(seasonLabel(sn) + " week " + week + " marked as no session");
+         }}]);
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-noplay-clear]"), function(btn){
+    btn.addEventListener("click", function(){
+      var sn = null;
+      (state.seasons || []).forEach(function(x){
+        if(x.id === btn.getAttribute("data-noplay-clear")) sn = x;
+      });
+      if(!sn) return;
+      var week = parseInt(btn.getAttribute("data-week"), 10);
+      if(sn.noPlay) delete sn.noPlay[week];
+      save(); render();
+      toast(seasonLabel(sn) + " week " + week + " restored as a session week");
+    });
+  });
 
   var chartSeason = document.getElementById("chartSeason");
   if(chartSeason) chartSeason.addEventListener("change", function(){
@@ -1651,6 +2648,7 @@ function bind(d){
           ui.editingId = null; ui.chartSeason = "all";
           ui.selectedPoint = null; ui.showSettings = false;
           ui.backfillRows = null; ui.skipBackfillCapture = true;
+          ui.seasonDraft = null; ui.skipSeasonCapture = true; ui.editingSeasonId = null;
           save(); render(); window.scrollTo(0,0);
           toast("Portal reset to blank");
        }}]);

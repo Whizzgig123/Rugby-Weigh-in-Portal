@@ -23,6 +23,10 @@ with **Import CSV**, including on a different device or browser.
 ## Features
 
 - Career chart of every weigh-in, with milestone target lines
+- 12-week seasons with a confirmed start date and a week-by-week calendar
+  (the next season is suggested from 6 January 2027, editable for your club)
+- Mark weeks where the club does not play — public holiday, weather, pitch
+  unavailable — so they don't count against attendance or streaks
 - Season-by-season summaries and loss bars
 - Milestones at 5%, 10%, 15% … of baseline weight, plus a BMI 25 target
 - Current and best loss streaks, BMI and waist tracking
