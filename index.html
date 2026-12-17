@@ -1,0 +1,1440 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="A free, blank rugby weigh-in portal. Track weight, waist, seasons and milestones — your data stays in your own browser.">
+<link rel="icon" href="data:,">
+<title>Rugby Weigh-In Portal</title>
+<style>
+  :root{
+    --navy:#0b2a4a; --navy-2:#103a63; --blue:#1673b8; --teal:#0e8a7b; --green:#1d9e6c;
+    --bg:#eef3f7; --card:#ffffff; --ink:#14232f; --muted:#5b6b78; --line:#d8e2ea;
+    --soft:#e8f1f7; --soft-teal:#e3f3f0; --warn-bg:#fff4e0; --warn-ink:#7a5200;
+    --danger:#b3261e; --danger-bg:#fdecea; --gain:#c24b3f; --radius:16px;
+    --shadow:0 1px 3px rgba(11,42,74,.08),0 6px 18px rgba(11,42,74,.06);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0a1622; --card:#122433; --ink:#e8f0f6; --muted:#9db2c2; --line:#24405a;
+      --soft:#17334d; --soft-teal:#123b36; --warn-bg:#3d2f10; --warn-ink:#ffd98a;
+      --danger:#ff9d97; --danger-bg:#3d1a18; --gain:#ff9d97;
+      --shadow:0 1px 3px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.3);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} *{transition:none!important} }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    line-height:1.45; -webkit-text-size-adjust:100%;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button,input,select,textarea{font:inherit;color:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:3px solid var(--teal);outline-offset:2px;border-radius:6px}
+
+  header.hero{
+    background:linear-gradient(135deg,var(--navy) 0%,var(--navy-2) 55%,#0d5c57 130%);
+    color:#fff; padding:26px 16px 20px;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+  header.hero .wrap{padding:0}
+  .hero h1{margin:0;font-size:clamp(1.55rem,4.5vw,2.3rem);letter-spacing:-.02em;line-height:1.1}
+  .hero .sub{margin:6px 0 0;color:#c4dcee;font-size:.98rem;max-width:42rem}
+  .hero .who{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px}
+  .pill{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);
+    border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 12px;font-size:.86rem;font-weight:600}
+  .pill.example{background:#f5b301;color:#3a2a00;border-color:#f5b301}
+
+  nav.chips{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px 0 4px}
+  nav.chips .wrap{display:flex;gap:8px;flex-wrap:wrap}
+  nav.chips a{
+    display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border-radius:999px;
+    background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none;
+    font-weight:600;font-size:.9rem;box-shadow:var(--shadow);
+  }
+  nav.chips a:hover{border-color:var(--blue)}
+
+  main{padding:14px 0 40px}
+  section.card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:var(--shadow);padding:18px;margin:14px 0;scroll-margin-top:64px;
+  }
+  section.card h2{margin:0 0 4px;font-size:1.18rem;letter-spacing:-.01em}
+  section.card h3{margin:16px 0 6px;font-size:1rem}
+  .hint{color:var(--muted);font-size:.9rem;margin:0 0 12px}
+  .small{font-size:.86rem;color:var(--muted)}
+
+  .grid{display:grid;gap:12px}
+  .grid.stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  .grid.two{grid-template-columns:1fr}
+  @media(min-width:760px){ .grid.two{grid-template-columns:1fr 1fr} }
+  .stat{background:var(--soft);border-radius:12px;padding:14px}
+  .stat .label{font-size:.8rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+  .stat .value{font-size:1.55rem;font-weight:800;letter-spacing:-.02em;margin-top:2px}
+  .stat .note{font-size:.86rem;color:var(--muted);margin-top:2px}
+  .down{color:var(--green)} .up{color:var(--gain)} .flat{color:var(--muted)}
+
+  .hero-stat{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end;justify-content:space-between}
+  .hero-stat .big{font-size:clamp(2.4rem,8vw,3.4rem);font-weight:800;letter-spacing:-.03em;line-height:1}
+  .hero-stat .big small{font-size:1.1rem;font-weight:700;color:var(--muted)}
+  .progress{height:12px;background:var(--soft);border-radius:999px;overflow:hidden;margin:8px 0 6px}
+  .progress > div{height:100%;background:linear-gradient(90deg,var(--blue),var(--teal));border-radius:999px;transition:width .4s ease}
+
+  form .fields{display:grid;gap:12px;grid-template-columns:1fr}
+  @media(min-width:640px){ form .fields{grid-template-columns:1fr 1fr} form .fields .wide{grid-column:1/-1} }
+  label.field{display:block;font-weight:600;font-size:.92rem}
+  label.field .opt{font-weight:400;color:var(--muted)}
+  label.field input,label.field select,label.field textarea{
+    display:block;width:100%;margin-top:5px;min-height:44px;padding:10px 12px;
+    border:1px solid var(--line);border-radius:10px;background:var(--card);font-weight:400;
+  }
+  label.field textarea{min-height:44px;resize:vertical}
+  .checks{display:flex;flex-wrap:wrap;gap:10px}
+  label.check{
+    display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:8px 14px;
+    border:1px solid var(--line);border-radius:999px;font-weight:600;cursor:pointer;background:var(--card);
+  }
+  label.check input{width:20px;height:20px;accent-color:var(--teal);margin:0}
+
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;
+    padding:10px 18px;border-radius:11px;border:1px solid transparent;font-weight:700;
+    font-size:.95rem;text-decoration:none;transition:filter .15s ease;
+  }
+  .btn:hover{filter:brightness(1.07)}
+  .btn.primary{background:var(--navy);color:#fff}
+  @media (prefers-color-scheme: dark){ .btn.primary{background:var(--blue)} }
+  .btn.teal{background:var(--teal);color:#fff}
+  .btn.ghost{background:var(--card);border-color:var(--line);color:var(--ink)}
+  .btn.danger{background:var(--danger-bg);color:var(--danger);border-color:transparent}
+  .btn.small{min-height:40px;padding:7px 13px;font-size:.88rem}
+  .btnrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+
+  .banner{border-radius:12px;padding:13px 15px;margin:14px 0;font-size:.93rem}
+  .banner.warn{background:var(--warn-bg);color:var(--warn-ink)}
+  .banner.info{background:var(--soft-teal)}
+  .banner strong{display:block;margin-bottom:2px}
+
+  ul.milestones{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+  @media(min-width:760px){ ul.milestones{grid-template-columns:1fr 1fr} }
+  ul.milestones li{
+    display:flex;gap:12px;align-items:center;border:1px solid var(--line);
+    border-radius:12px;padding:11px 14px;
+  }
+  ul.milestones li.reached{background:var(--soft-teal);border-color:transparent}
+  ul.milestones li.next{border-color:var(--teal);border-width:2px}
+  .tick{
+    flex:0 0 auto;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;
+    border:2px solid var(--line);color:transparent;font-weight:800;font-size:.95rem;
+  }
+  li.reached .tick{background:var(--teal);border-color:var(--teal);color:#fff}
+  .milestones .m-name{font-weight:700}
+  .milestones .m-sub{font-size:.86rem;color:var(--muted)}
+  .milestones .m-kg{margin-left:auto;text-align:right;font-weight:800;white-space:nowrap}
+  .milestones .m-kg small{display:block;font-weight:500;color:var(--muted);font-size:.78rem}
+
+  .chart-box{width:100%}
+  .chart-box svg{width:100%;height:auto;display:block}
+  .chart-point{cursor:pointer}
+  .chart-point:focus{outline:none}
+  .chart-point:focus circle,.chart-point:hover circle{stroke:var(--navy);stroke-width:2.5}
+  .point-info{background:var(--soft);border-radius:10px;padding:10px 14px;margin-top:10px;font-size:.93rem;min-height:44px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.84rem;color:var(--muted);margin-top:8px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .swatch{width:22px;height:0;border-top:3px solid var(--blue);border-radius:2px}
+  .swatch.dash{border-top:2px dashed var(--teal)}
+
+  .season-bar{margin:10px 0}
+  .season-bar .sb-head{display:flex;justify-content:space-between;gap:10px;font-size:.92rem;font-weight:600}
+  .season-bar .sb-track{height:14px;background:var(--soft);border-radius:999px;margin-top:5px;overflow:hidden}
+  .season-bar .sb-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--blue),var(--teal))}
+  .season-bar .sb-fill.gain{background:var(--gain)}
+
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  td.num,th.num{text-align:right}
+  @media(max-width:680px){
+    table.responsive thead{display:none}
+    table.responsive,table.responsive tbody,table.responsive tr,table.responsive td{display:block;width:100%}
+    table.responsive tr{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+    table.responsive td{border:none;padding:4px 0;display:flex;justify-content:space-between;gap:14px;text-align:right}
+    table.responsive td::before{content:attr(data-label);font-weight:700;color:var(--muted);text-align:left;font-size:.84rem}
+    table.responsive td:first-child{font-size:1.02rem}
+    table.responsive td:first-child::before{content:""}
+  }
+
+  ul.history{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+  ul.history li{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .h-top{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between}
+  .h-weight{font-size:1.25rem;font-weight:800}
+  .h-meta{color:var(--muted);font-size:.88rem}
+  .badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .badge{background:var(--soft-teal);border-radius:999px;padding:3px 10px;font-size:.8rem;font-weight:700}
+  .badge.blue{background:var(--soft)}
+  .h-note{margin-top:7px;font-size:.92rem}
+  .h-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+
+  .empty{
+    border:2px dashed var(--line);border-radius:12px;padding:22px 16px;text-align:center;color:var(--muted);
+  }
+  .empty strong{color:var(--ink);display:block;font-size:1.02rem;margin-bottom:4px}
+
+  textarea.summary{
+    width:100%;min-height:170px;border:1px solid var(--line);border-radius:10px;
+    padding:12px;background:var(--soft);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem;
+  }
+  details{border:1px solid var(--line);border-radius:12px;padding:4px 16px;margin:12px 0}
+  details summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+  details ol,details ul{padding-left:22px}
+  details li{margin:6px 0}
+  code{background:var(--soft);padding:1px 6px;border-radius:6px;font-size:.88em;word-break:break-word}
+
+  .modal-backdrop{
+    position:fixed;inset:0;background:rgba(6,20,35,.55);z-index:50;display:none;
+    align-items:flex-end;justify-content:center;padding:16px;
+    padding-bottom:max(16px,env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .modal-backdrop.open{display:flex}
+  @media(min-width:640px){ .modal-backdrop{align-items:center} }
+  .modal{background:var(--card);border-radius:18px;padding:20px;max-width:520px;width:100%;box-shadow:var(--shadow);max-height:86vh;overflow:auto}
+  .modal h2{margin:0 0 8px;font-size:1.15rem}
+  .modal .btnrow{justify-content:flex-end}
+
+  .toast{
+    position:fixed;left:50%;transform:translateX(-50%) translateY(20px);z-index:60;
+    bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:var(--navy);color:#fff;padding:12px 20px;border-radius:999px;font-weight:600;
+    opacity:0;pointer-events:none;transition:opacity .25s ease,transform .25s ease;max-width:92vw;text-align:center;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  footer{color:var(--muted);font-size:.86rem;padding:6px 0 34px;text-align:center}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div class="modal-backdrop" id="modalBackdrop" role="presentation">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle"></h2>
+    <div id="modalBody"></div>
+    <div class="btnrow" id="modalButtons"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="importFile" accept=".csv,text/csv" class="sr-only" aria-label="Choose a CSV file to import">
+
+<script>
+(function(){
+"use strict";
+var STORAGE_KEY = "rugbyWeighInPortal.v1";
+var memoryFallback = null;
+var storageOK = true;
+
+var state = load();
+var ui = {
+  chartSeason: "all",
+  editingId: null,
+  showSettings: false,
+  selectedPoint: null,   // index into current chart points, null = latest
+  pendingImport: null
+};
+
+/* ---------- storage ---------- */
+function blankState(){ return { profile:null, entries:[], example:false }; }
+function load(){
+  try{
+    var raw = window.localStorage.getItem(STORAGE_KEY);
+    if(!raw) return blankState();
+    var parsed = JSON.parse(raw);
+    if(!parsed || typeof parsed !== "object") return blankState();
+    return {
+      profile: parsed.profile || null,
+      entries: Array.isArray(parsed.entries) ? parsed.entries : [],
+      example: !!parsed.example
+    };
+  }catch(e){
+    storageOK = false;
+    return memoryFallback || blankState();
+  }
+}
+function save(){
+  memoryFallback = state;
+  try{ window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch(e){ storageOK = false; }
+}
+
+/* ---------- helpers ---------- */
+function esc(s){
+  return String(s == null ? "" : s)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function uid(){ return "e" + Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function num(v){ var n = parseFloat(v); return isFinite(n) ? n : null; }
+function fmt(n, dp){
+  if(n == null || !isFinite(n)) return "—";
+  return n.toFixed(dp == null ? 1 : dp);
+}
+function signed(n, dp){
+  if(n == null || !isFinite(n)) return "—";
+  var s = Math.abs(n).toFixed(dp == null ? 1 : dp);
+  if(n > 0.0001) return "+" + s;
+  if(n < -0.0001) return "−" + s;
+  return s;
+}
+function todayISO(){
+  var d = new Date();
+  return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate());
+}
+function pad(n){ return (n < 10 ? "0" : "") + n; }
+function parseDate(iso){
+  if(!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  var p = iso.split("-");
+  var d = new Date(+p[0], +p[1]-1, +p[2]);
+  if(d.getFullYear() !== +p[0] || d.getMonth() !== +p[1]-1 || d.getDate() !== +p[2]) return null;
+  return d;
+}
+function fmtDate(iso){
+  var d = parseDate(iso);
+  if(!d) return iso || "—";
+  return d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+}
+function bmi(weightKg, heightCm){
+  if(!weightKg || !heightCm) return null;
+  var m = heightCm/100;
+  return weightKg/(m*m);
+}
+function sortedEntries(){
+  return state.entries.slice().sort(function(a,b){
+    if(a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return String(a.id) < String(b.id) ? -1 : 1;
+  });
+}
+function seasonsInOrder(entries){
+  var seen = {}, order = [];
+  entries.forEach(function(e){
+    var s = e.season || "Season 1";
+    if(!seen[s]){ seen[s] = true; order.push(s); }
+  });
+  return order;
+}
+
+/* ---------- derived stats ---------- */
+function derive(){
+  var p = state.profile;
+  var entries = sortedEntries();
+  var d = { entries:entries, hasProfile:!!p };
+  if(!p) return d;
+  d.baseline = p.baselineWeight;
+  d.latestEntry = entries.length ? entries[entries.length-1] : null;
+  d.latest = d.latestEntry ? d.latestEntry.weight : p.baselineWeight;
+  d.latestDate = d.latestEntry ? d.latestEntry.date : p.baselineDate;
+  d.prevWeight = entries.length >= 2 ? entries[entries.length-2].weight
+               : (entries.length === 1 ? p.baselineWeight : null);
+  d.changeSinceLast = d.prevWeight == null ? null : d.latest - d.prevWeight;
+  d.careerLoss = p.baselineWeight - d.latest;
+  d.careerPct = p.baselineWeight ? (d.careerLoss/p.baselineWeight)*100 : 0;
+  d.bmiNow = bmi(d.latest, p.heightCm);
+  d.bmiBase = bmi(p.baselineWeight, p.heightCm);
+  // waist
+  var waistEntries = entries.filter(function(e){ return e.waist != null; });
+  d.latestWaist = waistEntries.length ? waistEntries[waistEntries.length-1].waist : p.baselineWaist;
+  d.waistChange = (p.baselineWaist != null && d.latestWaist != null)
+    ? d.latestWaist - p.baselineWaist : null;
+  // losses / streaks (each weigh-in vs the point before it, baseline first)
+  var points = [p.baselineWeight].concat(entries.map(function(e){ return e.weight; }));
+  var losses = 0, streak = 0, best = 0;
+  for(var i=1;i<points.length;i++){
+    if(points[i] < points[i-1] - 0.0001){ losses++; streak++; if(streak>best) best=streak; }
+    else streak = 0;
+  }
+  d.losses = losses;
+  d.lossRate = entries.length ? (losses/entries.length)*100 : null;
+  d.currentStreak = streak;
+  d.bestStreak = best;
+  d.lowest = Math.min.apply(null, points);
+  d.hatTricks = entries.filter(function(e){ return e.hatTrick; }).length;
+  d.penaltyTries = entries.filter(function(e){ return e.penaltyTry; }).length;
+  d.milestones = milestones(d);
+  d.nextMilestone = null;
+  for(var j=0;j<d.milestones.length;j++){
+    if(!d.milestones[j].reached){ d.nextMilestone = d.milestones[j]; break; }
+  }
+  d.seasonRows = seasonRows(d);
+  return d;
+}
+
+function milestones(d){
+  var p = state.profile;
+  var list = [5,10,15,20,25,30,35].map(function(pct){
+    return { key:"pct"+pct, name:pct+"% lost", target:p.baselineWeight*(1-pct/100), pct:pct };
+  });
+  var m = p.heightCm/100;
+  list.push({ key:"bmi25", name:"BMI 25", target:25*m*m, pct:null });
+  // easiest (highest target) first
+  list.sort(function(a,b){ return b.target - a.target; });
+  list.forEach(function(ms){
+    ms.reached = d.lowest <= ms.target + 0.0001;
+    ms.toGo = Math.max(0, d.latest - ms.target);
+    ms.reachedDate = null;
+    if(ms.reached){
+      if(p.baselineWeight <= ms.target + 0.0001) ms.reachedDate = p.baselineDate;
+      else{
+        for(var i=0;i<d.entries.length;i++){
+          if(d.entries[i].weight <= ms.target + 0.0001){ ms.reachedDate = d.entries[i].date; break; }
+        }
+      }
+    }
+  });
+  return list;
+}
+
+function seasonRows(d){
+  var p = state.profile;
+  var order = seasonsInOrder(d.entries);
+  var rows = [];
+  var prevEnd = p.baselineWeight;
+  // change vs previous point, for counting losses per season
+  var prevPoint = p.baselineWeight;
+  var lossById = {};
+  d.entries.forEach(function(e){
+    lossById[e.id] = e.weight < prevPoint - 0.0001;
+    prevPoint = e.weight;
+  });
+  order.forEach(function(season){
+    var list = d.entries.filter(function(e){ return (e.season||"Season 1") === season; });
+    var end = list[list.length-1].weight;
+    rows.push({
+      season: season,
+      start: prevEnd,
+      end: end,
+      lost: prevEnd - end,
+      pct: prevEnd ? ((prevEnd-end)/prevEnd)*100 : 0,
+      count: list.length,
+      losses: list.filter(function(e){ return lossById[e.id]; }).length,
+      hatTricks: list.filter(function(e){ return e.hatTrick; }).length,
+      penaltyTries: list.filter(function(e){ return e.penaltyTry; }).length,
+      firstDate: list[0].date,
+      lastDate: list[list.length-1].date
+    });
+    prevEnd = end;
+  });
+  return rows;
+}
+
+/* ---------- chart ---------- */
+function chartPoints(d){
+  var p = state.profile;
+  if(ui.chartSeason === "all"){
+    var pts = [{date:p.baselineDate, weight:p.baselineWeight, label:"Baseline"}];
+    d.entries.forEach(function(e){
+      pts.push({date:e.date, weight:e.weight, label:(e.season||"")+(e.week?" · Week "+e.week:"")});
+    });
+    return pts;
+  }
+  var row = null;
+  d.seasonRows.forEach(function(r){ if(r.season === ui.chartSeason) row = r; });
+  var list = d.entries.filter(function(e){ return (e.season||"Season 1") === ui.chartSeason; });
+  if(!list.length) return [];
+  var pts2 = [{date:list[0].date, weight:row ? row.start : list[0].weight, label:ui.chartSeason+" start"}];
+  list.forEach(function(e){
+    pts2.push({date:e.date, weight:e.weight, label:(e.season||"")+(e.week?" · Week "+e.week:"")});
+  });
+  return pts2;
+}
+
+function chartSVG(d){
+  var pts = chartPoints(d);
+  if(!pts.length) return '<div class="empty"><strong>No weigh-ins in this season yet</strong>Add one below and it will appear here.</div>';
+  var W = 720, H = 340, padL = 52, padR = 16, padT = 18, padB = 38;
+  var weights = pts.map(function(pt){ return pt.weight; });
+  var minW = Math.min.apply(null, weights), maxW = Math.max.apply(null, weights);
+  // include the next milestone line so the target is visible
+  var msLines = d.milestones.filter(function(ms){
+    return ms.target >= minW - 3 && ms.target <= maxW + 1;
+  });
+  if(d.nextMilestone && msLines.indexOf(d.nextMilestone) === -1 &&
+     d.nextMilestone.target < minW && d.nextMilestone.target >= minW - 12){
+    msLines.push(d.nextMilestone);
+  }
+  msLines.forEach(function(ms){ minW = Math.min(minW, ms.target); });
+  var span = Math.max(4, maxW - minW);
+  minW -= span*0.08; maxW += span*0.08;
+  // Points are spaced evenly by weigh-in, not by date, so a break between
+  // seasons does not leave half the chart empty.
+  function x(i){
+    return pts.length === 1 ? (padL+W-padR)/2 : padL + (i/(pts.length-1))*(W-padL-padR);
+  }
+  function y(w){ return padT + (1 - (w-minW)/(maxW-minW))*(H-padT-padB); }
+
+  var out = [];
+  out.push('<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Weight chart, '+pts.length+' points, from '+fmt(pts[0].weight)+' kilograms to '+fmt(pts[pts.length-1].weight)+' kilograms">');
+  // gridlines + y labels (5 ticks)
+  for(var t=0;t<=4;t++){
+    var w = minW + (maxW-minW)*t/4;
+    var yy = y(w);
+    out.push('<line x1="'+padL+'" y1="'+yy.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+yy.toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>');
+    out.push('<text x="'+(padL-8)+'" y="'+(yy+4).toFixed(1)+'" text-anchor="end" font-size="12" fill="var(--muted)">'+fmt(w,0)+'</text>');
+  }
+  out.push('<text x="'+(padL-8)+'" y="'+(padT-6)+'" text-anchor="end" font-size="11" fill="var(--muted)">kg</text>');
+  // milestone lines
+  msLines.forEach(function(ms){
+    var yy = y(ms.target);
+    out.push('<line x1="'+padL+'" y1="'+yy.toFixed(1)+'" x2="'+(W-padR)+'" y2="'+yy.toFixed(1)+'" stroke="var(--teal)" stroke-width="1.6" stroke-dasharray="6 5" opacity="0.75"/>');
+    out.push('<text x="'+(W-padR-2)+'" y="'+(yy-5).toFixed(1)+'" text-anchor="end" font-size="11.5" font-weight="700" fill="var(--teal)">'+esc(ms.name)+' · '+fmt(ms.target)+'kg</text>');
+  });
+  // area + line
+  if(pts.length > 1){
+    var line = pts.map(function(pt,i){ return x(i).toFixed(1)+","+y(pt.weight).toFixed(1); }).join(" ");
+    out.push('<polygon points="'+x(0).toFixed(1)+','+(H-padB)+' '+line+' '+x(pts.length-1).toFixed(1)+','+(H-padB)+'" fill="var(--blue)" opacity="0.10"/>');
+    out.push('<polyline points="'+line+'" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>');
+  }
+  // points
+  var sel = ui.selectedPoint == null ? pts.length-1 : Math.min(ui.selectedPoint, pts.length-1);
+  pts.forEach(function(pt,i){
+    var isSel = i === sel;
+    out.push('<g class="chart-point" tabindex="0" role="button" data-point="'+i+'" aria-label="'+esc(fmtDate(pt.date))+', '+fmt(pt.weight)+' kilograms'+(pt.label?", "+esc(pt.label):"")+'">'
+      + '<circle cx="'+x(i).toFixed(1)+'" cy="'+y(pt.weight).toFixed(1)+'" r="14" fill="transparent"/>'
+      + '<circle cx="'+x(i).toFixed(1)+'" cy="'+y(pt.weight).toFixed(1)+'" r="'+(isSel?6:4)+'" fill="'+(isSel?"var(--teal)":"var(--card)")+'" stroke="var(--blue)" stroke-width="2.5"/>'
+      + '<title>'+esc(fmtDate(pt.date))+' — '+fmt(pt.weight)+'kg'+(pt.label?" ("+esc(pt.label)+")":"")+'</title></g>');
+  });
+  // x labels
+  out.push('<text x="'+padL+'" y="'+(H-12)+'" font-size="12" fill="var(--muted)">'+esc(fmtDate(pts[0].date))+'</text>');
+  if(pts.length > 1){
+    out.push('<text x="'+(W-padR)+'" y="'+(H-12)+'" text-anchor="end" font-size="12" fill="var(--muted)">'+esc(fmtDate(pts[pts.length-1].date))+'</text>');
+  }
+  out.push('</svg>');
+  var selPt = pts[sel];
+  var info = '<strong>'+fmt(selPt.weight)+' kg</strong> · '+esc(fmtDate(selPt.date))
+    + (selPt.label ? ' · '+esc(selPt.label) : '')
+    + (sel > 0 ? ' · <span class="'+(selPt.weight<pts[sel-1].weight?"down":selPt.weight>pts[sel-1].weight?"up":"flat")+'">'
+        + signed(selPt.weight-pts[sel-1].weight)+' kg vs previous</span>' : '');
+  return '<div class="chart-box">'+out.join("")+'</div>'
+    + '<div class="point-info" id="pointInfo">'+info+'</div>'
+    + '<div class="legend"><span><span class="swatch"></span>Weigh-ins</span>'
+    + '<span><span class="swatch dash"></span>Milestone target</span>'
+    + '<span>Tap a point for its details</span></div>';
+}
+
+/* ---------- rendering ---------- */
+function profileFormHTML(p, formId, submitLabel){
+  p = p || {};
+  return '<form id="'+formId+'" novalidate><div class="fields">'
+    + field("Name", "name", "text", p.name, 'required autocomplete="name" placeholder="e.g. Sam Jones"')
+    + field("Club / league", "club", "text", p.club, 'placeholder="e.g. Riverside Rugby Club"', true)
+    + field("Team", "team", "text", p.team, 'placeholder="e.g. Riverside Reds"', true)
+    + field("Height (cm)", "heightCm", "number", p.heightCm, 'required min="100" max="250" step="0.1" inputmode="decimal" placeholder="e.g. 182"')
+    + field("Baseline weight (kg)", "baselineWeight", "number", p.baselineWeight, 'required min="30" max="400" step="0.1" inputmode="decimal" placeholder="Your starting weight"')
+    + field("Baseline waist (cm)", "baselineWaist", "number", p.baselineWaist, 'min="40" max="250" step="0.1" inputmode="decimal"', true)
+    + field("Baseline date", "baselineDate", "date", p.baselineDate || todayISO(), 'required')
+    + '</div><div class="btnrow"><button class="btn primary" type="submit">'+esc(submitLabel)+'</button></div></form>';
+}
+function field(label, name, type, value, attrs, optional){
+  return '<label class="field">'+esc(label)+(optional?' <span class="opt">(optional)</span>':'')
+    + '<input type="'+type+'" name="'+name+'" aria-label="'+esc(label)+'" value="'+esc(value == null ? "" : value)+'" '+(attrs||"")+'>'
+    + '</label>';
+}
+
+function headerHTML(d){
+  var pills = "";
+  if(state.profile){
+    var p = state.profile;
+    pills = '<div class="who">'
+      + '<span class="pill">'+esc(p.name)+'</span>'
+      + (p.team ? '<span class="pill">'+esc(p.team)+'</span>' : '')
+      + (p.club ? '<span class="pill">'+esc(p.club)+'</span>' : '')
+      + (state.example ? '<span class="pill example">Example data</span>' : '')
+      + '</div>';
+  }
+  return '<header class="hero"><div class="wrap">'
+    + '<h1>Rugby Weigh-In Portal</h1>'
+    + '<p class="sub">Your own weigh-in record: weight, waist, seasons and milestones, week by week.</p>'
+    + pills + '</div></header>';
+}
+
+function setupHTML(){
+  return '<main><div class="wrap">'
+    + '<section class="card"><h2>Set up your portal</h2>'
+    + '<p class="hint">This is a blank portal for you to make your own. Add your details and baseline, '
+    + 'then record each weigh-in as the season goes on. Everything is stored only in this browser on this '
+    + 'device — nobody else can see it, and there is no account or sign-up.</p>'
+    + profileFormHTML(null, "setupForm", "Create my portal")
+    + '</section>'
+    + '<section class="card"><h2>Just looking?</h2>'
+    + '<p class="hint">Load some clearly fictional example data to see how the dashboard, charts and '
+    + 'milestones look, or restore a portal you exported earlier.</p>'
+    + '<div class="btnrow">'
+    + '<button class="btn teal" id="loadExample" type="button">Load example data</button>'
+    + '<button class="btn ghost" id="importBtn" type="button">Import a CSV backup</button>'
+    + '</div></section>'
+    + '<section class="card"><h2>Share it with your team</h2>'
+    + '<p class="hint">Want to host this blank portal so others can use it for themselves? '
+    + 'Download the files and put them on GitHub Pages for free — full steps inside.</p>'
+    + hostingHTML()
+    + '</section>'
+    + dataNoteHTML()
+    + '</div></main>' + footerHTML();
+}
+
+function dataNoteHTML(){
+  return '<div class="banner info"><strong>Your data stays in your browser</strong>'
+    + 'This page has no server and no accounts. Your weigh-ins are saved in this browser on this device only, '
+    + 'so they are private — but browser storage can be cleared, and the data will not follow you to another '
+    + 'device. Export a CSV backup now and then (in the Data section) and keep it somewhere safe; you can '
+    + 'import it again to restore or move your portal.</div>';
+}
+
+function footerHTML(){
+  return '<footer><div class="wrap">Rugby Weigh-In Portal · a free, blank template anyone can host and use. '
+    + 'Your data never leaves your browser.</div></footer>';
+}
+
+function dashboardHTML(d){
+  var p = state.profile;
+  var change = d.changeSinceLast;
+  var changeHTML = change == null
+    ? '<span class="flat">Baseline — add your first weigh-in</span>'
+    : '<span class="'+(change<0?"down":change>0?"up":"flat")+'">'+signed(change)+' kg since last weigh-in</span>';
+  var next = d.nextMilestone;
+  var nextHTML;
+  if(next){
+    var prevTarget = p.baselineWeight;
+    d.milestones.forEach(function(ms){ if(ms.reached && ms.target < prevTarget) prevTarget = ms.target; });
+    var pctDone = prevTarget > next.target
+      ? Math.min(100, Math.max(0, ((prevTarget - d.latest)/(prevTarget - next.target))*100)) : 0;
+    nextHTML = '<div style="min-width:min(320px,100%);flex:1">'
+      + '<div class="small" style="font-weight:700;text-transform:uppercase;letter-spacing:.04em">Next milestone</div>'
+      + '<div style="font-size:1.3rem;font-weight:800">'+esc(next.name)+' · '+fmt(next.target)+' kg</div>'
+      + '<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(pctDone)+'" aria-label="Progress to next milestone"><div style="width:'+pctDone.toFixed(1)+'%"></div></div>'
+      + '<div class="small"><strong>'+fmt(next.toGo)+' kg to go</strong> from '+fmt(d.latest)+' kg</div></div>';
+  } else {
+    nextHTML = '<div><div class="small" style="font-weight:700;text-transform:uppercase;letter-spacing:.04em">Milestones</div>'
+      + '<div style="font-size:1.3rem;font-weight:800">Every milestone reached</div>'
+      + '<div class="small">Including BMI 25. Outstanding work.</div></div>';
+  }
+
+  var stats = [
+    {label:"Career loss", value:(d.careerLoss>=0?"−":"+")+fmt(Math.abs(d.careerLoss))+" kg",
+     note:fmt(Math.abs(d.careerPct),2)+"% of baseline ("+fmt(p.baselineWeight)+" kg)"},
+    {label:"BMI now", value:fmt(d.bmiNow,2),
+     note:"Baseline BMI "+fmt(d.bmiBase,2)+" · height "+fmt(p.heightCm,0)+" cm"},
+    {label:"Waist", value:d.latestWaist==null?"—":fmt(d.latestWaist)+" cm",
+     note:d.waistChange==null?"Add a waist measurement to track it"
+          :signed(d.waistChange)+" cm vs baseline"+(p.baselineWaist!=null?" ("+fmt(p.baselineWaist)+" cm)":"")},
+    {label:"Weigh-ins", value:String(d.entries.length),
+     note:d.entries.length ? "Latest "+fmtDate(d.latestDate) : "None recorded yet"},
+    {label:"Loss rate", value:d.lossRate==null?"—":fmt(d.lossRate,0)+"%",
+     note:d.entries.length ? d.losses+" of "+d.entries.length+" weigh-ins were losses" : "Add weigh-ins to see this"},
+    {label:"Loss streak", value:String(d.currentStreak),
+     note:"Best streak "+d.bestStreak+" in a row"},
+    {label:"Lowest weight", value:fmt(d.lowest)+" kg",
+     note:"Baseline "+fmt(p.baselineWeight)+" kg on "+fmtDate(p.baselineDate)},
+    {label:"Hat tricks / penalty tries", value:d.hatTricks+" / "+d.penaltyTries,
+     note:"Across all seasons"}
+  ];
+
+  return '<section class="card" id="dashboard"><h2>At a glance</h2>'
+    + '<div class="hero-stat"><div>'
+    + '<div class="small" style="font-weight:700;text-transform:uppercase;letter-spacing:.04em">Latest weight</div>'
+    + '<div class="big">'+fmt(d.latest)+' <small>kg</small></div>'
+    + '<div style="margin-top:6px;font-weight:600">'+changeHTML+'</div>'
+    + '<div class="small">'+esc(fmtDate(d.latestDate))+(d.latestEntry&&d.latestEntry.season?" · "+esc(d.latestEntry.season):"")+'</div>'
+    + '</div>' + nextHTML + '</div>'
+    + '<div class="grid stats" style="margin-top:16px">'
+    + stats.map(function(s){
+        return '<div class="stat"><div class="label">'+esc(s.label)+'</div>'
+          + '<div class="value">'+esc(s.value)+'</div><div class="note">'+esc(s.note)+'</div></div>';
+      }).join("")
+    + '</div></section>';
+}
+
+function milestonesHTML(d){
+  return '<section class="card" id="milestones"><h2>Milestone targets</h2>'
+    + '<p class="hint">Worked out from your baseline of '+fmt(state.profile.baselineWeight)+' kg. '
+    + 'A milestone ticks off as soon as your weight reaches it.</p>'
+    + '<ul class="milestones">'
+    + d.milestones.map(function(ms){
+        var isNext = d.nextMilestone && ms.key === d.nextMilestone.key;
+        return '<li class="'+(ms.reached?"reached":isNext?"next":"")+'">'
+          + '<span class="tick" aria-hidden="true">✓</span>'
+          + '<span><span class="m-name">'+esc(ms.name)+'</span>'
+          + '<span class="m-sub" style="display:block">Target '+fmt(ms.target)+' kg'
+          + (ms.reached && ms.reachedDate ? ' · reached '+esc(fmtDate(ms.reachedDate)) : '')
+          + (isNext ? ' · next up' : '') + '</span></span>'
+          + '<span class="m-kg">'+(ms.reached ? "Reached" : fmt(ms.toGo)+" kg<small>to go</small>")+'</span>'
+          + '</li>';
+      }).join("")
+    + '</ul></section>';
+}
+
+function chartHTML(d){
+  var seasons = seasonsInOrder(d.entries);
+  var opts = '<option value="all"'+(ui.chartSeason==="all"?" selected":"")+'>All seasons (career)</option>'
+    + seasons.map(function(s){
+        return '<option value="'+esc(s)+'"'+(ui.chartSeason===s?" selected":"")+'>'+esc(s)+'</option>';
+      }).join("");
+  var body = d.entries.length
+    ? chartSVG(d)
+    : '<div class="empty"><strong>Your chart starts with your first weigh-in</strong>'
+      + 'Baseline '+fmt(state.profile.baselineWeight)+' kg is plotted and waiting. Add a weigh-in below and the line begins.</div>'
+      + chartSVG(d);
+  return '<section class="card" id="chart"><h2>'+(ui.chartSeason==="all"?"Career chart":"Season chart")+'</h2>'
+    + '<p class="hint">Every weigh-in, with your milestone targets as dashed lines.</p>'
+    + '<label class="field" style="max-width:320px;margin-bottom:12px">Show'
+    + '<select id="chartSeason" aria-label="Chart season filter">'+opts+'</select></label>'
+    + body + '</section>';
+}
+
+function addFormHTML(d){
+  var editing = null;
+  if(ui.editingId){
+    d.entries.forEach(function(e){ if(e.id === ui.editingId) editing = e; });
+  }
+  var lastSeason = d.entries.length ? (d.entries[d.entries.length-1].season || "Season 1") : "Season 1";
+  var e = editing || { date:todayISO(), season:lastSeason };
+  var seasonOptions = seasonsInOrder(d.entries).map(function(s){
+    return '<option value="'+esc(s)+'"></option>';
+  }).join("");
+  return '<section class="card" id="add"><h2>'+(editing?"Edit weigh-in":"Add a weigh-in")+'</h2>'
+    + '<p class="hint">'+(editing?"Change the details and save.":"Record this week\u2019s weigh-in. Only the date, weight and season are needed.")+'</p>'
+    + '<form id="entryForm" novalidate><div class="fields">'
+    + field("Date","date","date",e.date,'required')
+    + field("Weight (kg)","weight","number",e.weight,'required min="30" max="400" step="0.1" inputmode="decimal" placeholder="e.g. 104.6"')
+    + field("Waist (cm)","waist","number",e.waist,'min="40" max="250" step="0.1" inputmode="decimal"',true)
+    + '<label class="field">Season<input type="text" name="season" aria-label="Season" value="'+esc(e.season||"Season 1")+'" list="seasonList" required placeholder="e.g. Season 1"></label>'
+    + '<datalist id="seasonList">'+seasonOptions+'</datalist>'
+    + field("Week number","week","number",e.week,'min="1" max="60" step="1" inputmode="numeric"',true)
+    + field("Achievement","achievement","text",e.achievement,'placeholder="e.g. Player of the match"',true)
+    + '<label class="field wide">Note <span class="opt">(optional)</span>'
+    + '<textarea name="note" aria-label="Note" rows="2" placeholder="Anything worth remembering about this week">'+esc(e.note||"")+'</textarea></label>'
+    + '<div class="wide"><div class="checks">'
+    + '<label class="check"><input type="checkbox" name="hatTrick" aria-label="Hat trick"'+(e.hatTrick?" checked":"")+'> Hat trick</label>'
+    + '<label class="check"><input type="checkbox" name="penaltyTry" aria-label="Penalty try"'+(e.penaltyTry?" checked":"")+'> Penalty try</label>'
+    + '</div></div>'
+    + '</div><div class="btnrow">'
+    + '<button class="btn primary" type="submit">'+(editing?"Save changes":"Add weigh-in")+'</button>'
+    + (editing?'<button class="btn ghost" type="button" id="cancelEdit">Cancel</button>':'')
+    + '</div></form></section>';
+}
+
+function seasonsHTML(d){
+  if(!d.seasonRows.length){
+    return '<section class="card" id="seasons"><h2>Your seasons</h2>'
+      + '<div class="empty"><strong>No seasons yet</strong>Add your first weigh-in and your season summary will build itself here.</div></section>';
+  }
+  var maxAbs = Math.max.apply(null, d.seasonRows.map(function(r){ return Math.abs(r.lost); }).concat([0.1]));
+  var bars = d.seasonRows.map(function(r){
+    var w = Math.max(2, (Math.abs(r.lost)/maxAbs)*100);
+    return '<div class="season-bar"><div class="sb-head"><span>'+esc(r.season)+'</span>'
+      + '<span class="'+(r.lost>0?"down":r.lost<0?"up":"flat")+'">'
+      + (r.lost>=0?"−":"+")+fmt(Math.abs(r.lost))+' kg ('+fmt(Math.abs(r.pct),1)+'%)</span></div>'
+      + '<div class="sb-track"><div class="sb-fill'+(r.lost<0?" gain":"")+'" style="width:'+w.toFixed(1)+'%"></div></div></div>';
+  }).join("");
+  var rows = d.seasonRows.map(function(r){
+    return '<tr><td data-label="Season"><strong>'+esc(r.season)+'</strong>'
+      + '<div class="small">'+esc(fmtDate(r.firstDate))+' – '+esc(fmtDate(r.lastDate))+'</div></td>'
+      + '<td class="num" data-label="Start">'+fmt(r.start)+' kg</td>'
+      + '<td class="num" data-label="Latest">'+fmt(r.end)+' kg</td>'
+      + '<td class="num" data-label="Lost"><span class="'+(r.lost>0?"down":r.lost<0?"up":"flat")+'">'
+      + (r.lost>=0?"−":"+")+fmt(Math.abs(r.lost))+' kg</span></td>'
+      + '<td class="num" data-label="% lost">'+fmt(r.pct,1)+'%</td>'
+      + '<td class="num" data-label="Weigh-ins">'+r.count+'</td>'
+      + '<td class="num" data-label="Losses">'+r.losses+'</td>'
+      + '<td class="num" data-label="Hat tricks">'+r.hatTricks+'</td>'
+      + '<td class="num" data-label="Penalty tries">'+r.penaltyTries+'</td></tr>';
+  }).join("");
+  return '<section class="card" id="seasons"><h2>Your seasons</h2>'
+    + '<p class="hint">Each season starts where the one before finished (your first starts at your baseline).</p>'
+    + bars
+    + '<div style="margin-top:16px"><table class="responsive"><thead><tr>'
+    + '<th>Season</th><th class="num">Start</th><th class="num">Latest</th><th class="num">Lost</th>'
+    + '<th class="num">% lost</th><th class="num">Weigh-ins</th><th class="num">Losses</th>'
+    + '<th class="num">Hat tricks</th><th class="num">Penalty tries</th>'
+    + '</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
+}
+
+function historyHTML(d){
+  if(!d.entries.length){
+    return '<section class="card" id="history"><h2>Weigh-in history</h2>'
+      + '<div class="empty"><strong>Nothing here yet</strong>Your weigh-ins will be listed here, newest first, ready to edit.</div></section>';
+  }
+  var prevById = {}, prev = state.profile.baselineWeight;
+  d.entries.forEach(function(e){ prevById[e.id] = prev; prev = e.weight; });
+  var items = d.entries.slice().reverse().map(function(e){
+    var change = e.weight - prevById[e.id];
+    var badges = "";
+    if(e.hatTrick) badges += '<span class="badge">Hat trick</span>';
+    if(e.penaltyTry) badges += '<span class="badge">Penalty try</span>';
+    if(e.achievement) badges += '<span class="badge blue">'+esc(e.achievement)+'</span>';
+    return '<li><div class="h-top"><span class="h-weight">'+fmt(e.weight)+' kg</span>'
+      + '<span class="'+(change<0?"down":change>0?"up":"flat")+'" style="font-weight:700">'+signed(change)+' kg</span></div>'
+      + '<div class="h-meta">'+esc(fmtDate(e.date))+' · '+esc(e.season||"Season 1")
+      + (e.week?' · Week '+esc(e.week):'')
+      + (e.waist!=null?' · Waist '+fmt(e.waist)+' cm':'')+'</div>'
+      + (badges?'<div class="badges">'+badges+'</div>':'')
+      + (e.note?'<div class="h-note">'+esc(e.note)+'</div>':'')
+      + '<div class="h-actions">'
+      + '<button class="btn ghost small" type="button" data-edit="'+esc(e.id)+'">Edit</button>'
+      + '<button class="btn danger small" type="button" data-delete="'+esc(e.id)+'">Delete</button>'
+      + '</div></li>';
+  }).join("");
+  return '<section class="card" id="history"><h2>Weigh-in history</h2>'
+    + '<p class="hint">'+d.entries.length+' weigh-in'+(d.entries.length===1?"":"s")+', newest first. '
+    + 'The change shown is against the weigh-in before it.</p>'
+    + '<ul class="history">'+items+'</ul></section>';
+}
+
+function summaryText(d){
+  var p = state.profile;
+  var lines = [];
+  lines.push("Rugby Weigh-In Portal — " + p.name);
+  if(p.team || p.club) lines.push([p.team, p.club].filter(Boolean).join(" · "));
+  lines.push("Baseline: " + fmt(p.baselineWeight) + " kg on " + fmtDate(p.baselineDate)
+    + (p.baselineWaist!=null ? ", waist " + fmt(p.baselineWaist) + " cm" : ""));
+  lines.push("Latest: " + fmt(d.latest) + " kg on " + fmtDate(d.latestDate)
+    + (d.latestWaist!=null ? ", waist " + fmt(d.latestWaist) + " cm" : ""));
+  lines.push("Career loss: " + fmt(d.careerLoss) + " kg (" + fmt(d.careerPct,2) + "%)");
+  lines.push("BMI: " + fmt(d.bmiBase,2) + " → " + fmt(d.bmiNow,2));
+  lines.push("Weigh-ins: " + d.entries.length
+    + (d.lossRate!=null ? " · " + fmt(d.lossRate,0) + "% were losses" : "")
+    + " · current streak " + d.currentStreak + ", best " + d.bestStreak);
+  if(d.nextMilestone){
+    lines.push("Next milestone: " + d.nextMilestone.name + " at " + fmt(d.nextMilestone.target)
+      + " kg (" + fmt(d.nextMilestone.toGo) + " kg to go)");
+  } else {
+    lines.push("All milestones reached, including BMI 25.");
+  }
+  d.seasonRows.forEach(function(r){
+    lines.push(r.season + ": " + fmt(r.start) + " → " + fmt(r.end) + " kg ("
+      + (r.lost>=0?"−":"+") + fmt(Math.abs(r.lost)) + " kg, " + r.count + " weigh-ins, "
+      + r.hatTricks + " hat tricks, " + r.penaltyTries + " penalty tries)");
+  });
+  return lines.join("\n");
+}
+
+function dataHTML(d){
+  return '<section class="card" id="data"><h2>Your data</h2>'
+    + '<p class="hint">Back up, move or share your record. The CSV holds your profile and every weigh-in, '
+    + 'and importing it into this page on any device restores your portal.</p>'
+    + '<div class="btnrow" style="margin-top:0">'
+    + '<button class="btn primary" type="button" id="exportCsv">Export CSV backup</button>'
+    + '<button class="btn ghost" type="button" id="importBtn">Import CSV</button>'
+    + '<button class="btn ghost" type="button" id="copySummary">Copy text summary</button>'
+    + '</div>'
+    + '<h3>Text summary</h3>'
+    + '<textarea class="summary" id="summaryBox" readonly aria-label="Copyable text summary">'+esc(summaryText(d))+'</textarea>'
+    + '<h3>Profile &amp; baseline</h3>'
+    + '<div class="btnrow" style="margin-top:0"><button class="btn ghost" type="button" id="toggleSettings">'
+    + (ui.showSettings?"Hide profile settings":"Edit profile &amp; baseline")+'</button></div>'
+    + (ui.showSettings
+        ? '<div style="margin-top:14px">'+profileFormHTML(state.profile,"settingsForm","Save profile")+'</div>'
+        : '')
+    + hostingHTML()
+    + '<h3>Start again</h3>'
+    + '<p class="hint">Remove your profile and every weigh-in from this browser. Export a CSV first if you might want them back.</p>'
+    + '<div class="btnrow" style="margin-top:0"><button class="btn danger" type="button" id="resetAll">Reset all data</button></div>'
+    + '</section>';
+}
+
+function hostingHTML(){
+  return '<details><summary>Host your own copy on GitHub Pages (free)</summary>'
+    + '<p class="small">This portal is a single self-contained HTML file — no server, no database, no build step. '
+    + 'Anyone who opens your hosted copy gets their own blank portal, and their data stays in their own browser.</p>'
+    + '<ol>'
+    + '<li>Download the two files below: <code>index.html</code> (the portal itself, blank) and <code>README.md</code> (what it is and how to use it).</li>'
+    + '<li>Create a free account at <code>github.com</code> if you do not have one.</li>'
+    + '<li>Create a new <strong>public</strong> repository, for example <code>rugby-weigh-in-portal</code>.</li>'
+    + '<li>Upload <code>index.html</code> and <code>README.md</code> to the repository (Add file → Upload files).</li>'
+    + '<li>In the repository, go to <strong>Settings → Pages</strong>, set the source to the <code>main</code> branch (root folder), and save.</li>'
+    + '<li>After a minute or so GitHub gives you a public link like <code>yourusername.github.io/rugby-weigh-in-portal</code> — that is the link to share.</li>'
+    + '</ol>'
+    + '<p class="small">The downloaded <code>index.html</code> is a blank template: it contains none of your data. '
+    + 'It also works opened straight from a file on a computer or phone, with no hosting at all.</p>'
+    + '<div class="btnrow">'
+    + '<button class="btn teal" type="button" id="downloadHtml">Download index.html (blank)</button>'
+    + '<button class="btn ghost" type="button" id="downloadReadme">Download README.md</button>'
+    + '</div></details>';
+}
+
+function mainHTML(d){
+  var nav = '<nav class="chips" aria-label="Sections"><div class="wrap">'
+    + [["#dashboard","At a glance"],["#chart","Chart"],["#add","Add weigh-in"],
+       ["#seasons","Seasons"],["#milestones","Milestones"],["#history","History"],["#data","Your data"]]
+      .map(function(l){ return '<a href="'+l[0]+'">'+l[1]+'</a>'; }).join("")
+    + '</div></nav>';
+  var banners = "";
+  if(state.example){
+    banners += '<div class="banner warn"><strong>You are looking at example data</strong>'
+      + 'This is a fictional player so you can see how everything works. '
+      + 'When you are ready, use “Reset all data” in the Your data section and set up your own portal.</div>';
+  }
+  if(!storageOK){
+    banners += '<div class="banner warn"><strong>This browser is not saving data</strong>'
+      + 'Storage appears to be blocked (private browsing can do this), so entries will be lost when you '
+      + 'close the page. Export a CSV backup before you leave.</div>';
+  }
+  if(!d.entries.length && !state.example){
+    banners += '<div class="banner info"><strong>Welcome — your portal is ready</strong>'
+      + 'Your baseline is set. Add your first weigh-in below after your next session, and the chart, '
+      + 'seasons and milestones will start filling in.</div>';
+  }
+  return nav + '<main><div class="wrap">' + banners
+    + dashboardHTML(d) + chartHTML(d) + addFormHTML(d)
+    + seasonsHTML(d) + milestonesHTML(d) + historyHTML(d)
+    + dataNoteHTML() + dataHTML(d)
+    + '</div></main>' + footerHTML();
+}
+
+function render(){
+  var d = derive();
+  if(ui.chartSeason !== "all" && seasonsInOrder(d.entries).indexOf(ui.chartSeason) === -1){
+    ui.chartSeason = "all";
+  }
+  document.getElementById("app").innerHTML =
+    headerHTML(d) + (state.profile ? mainHTML(d) : setupHTML());
+  bind(d);
+}
+
+/* ---------- modal & toast ---------- */
+var modalCleanup = null;
+function showModal(title, bodyHTML, buttons){
+  var backdrop = document.getElementById("modalBackdrop");
+  document.getElementById("modalTitle").textContent = title;
+  document.getElementById("modalBody").innerHTML = bodyHTML;
+  var box = document.getElementById("modalButtons");
+  box.innerHTML = "";
+  buttons.forEach(function(b){
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn " + (b.kind || "ghost");
+    btn.textContent = b.label;
+    btn.addEventListener("click", function(){
+      if(b.keepOpen !== true) closeModal();
+      if(b.onClick) b.onClick();
+    });
+    box.appendChild(btn);
+  });
+  backdrop.classList.add("open");
+  var first = box.querySelector("button");
+  if(first) first.focus();
+  modalCleanup = function(){ backdrop.classList.remove("open"); };
+}
+function closeModal(){ if(modalCleanup) modalCleanup(); modalCleanup = null; }
+document.getElementById("modalBackdrop").addEventListener("click", function(ev){
+  if(ev.target === this) closeModal();
+});
+document.addEventListener("keydown", function(ev){
+  if(ev.key === "Escape") closeModal();
+});
+
+var toastTimer = null;
+function toast(msg){
+  var el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ el.classList.remove("show"); }, 3200);
+}
+
+/* ---------- downloads ---------- */
+function download(filename, text, type){
+  var blob = new Blob([text], {type:type || "text/plain;charset=utf-8"});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url; a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 2000);
+}
+
+/* ---------- CSV ---------- */
+var CSV_COLUMNS = ["type","date","weight_kg","waist_cm","season","week","hat_trick","penalty_try",
+  "achievement","note","name","club","team","height_cm","baseline_weight_kg","baseline_waist_cm","baseline_date"];
+function csvCell(v){
+  var s = v == null ? "" : String(v);
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+function exportCSV(){
+  var p = state.profile;
+  var rows = [CSV_COLUMNS.join(",")];
+  var profileRow = {type:"profile", name:p.name, club:p.club||"", team:p.team||"",
+    height_cm:p.heightCm, baseline_weight_kg:p.baselineWeight,
+    baseline_waist_cm:p.baselineWaist==null?"":p.baselineWaist, baseline_date:p.baselineDate};
+  rows.push(CSV_COLUMNS.map(function(c){ return csvCell(profileRow[c]); }).join(","));
+  sortedEntries().forEach(function(e){
+    var row = {type:"weigh_in", date:e.date, weight_kg:e.weight,
+      waist_cm:e.waist==null?"":e.waist, season:e.season||"Season 1", week:e.week==null?"":e.week,
+      hat_trick:e.hatTrick?"yes":"no", penalty_try:e.penaltyTry?"yes":"no",
+      achievement:e.achievement||"", note:e.note||""};
+    rows.push(CSV_COLUMNS.map(function(c){ return csvCell(row[c]); }).join(","));
+  });
+  download("rugby-weigh-in-portal.csv", rows.join("\r\n") + "\r\n", "text/csv;charset=utf-8");
+  toast("CSV backup downloaded");
+}
+
+function parseCSV(text){
+  var rows = [], row = [], cell = "", inQuotes = false, i, ch;
+  text = text.replace(/^\uFEFF/, "");
+  for(i=0;i<text.length;i++){
+    ch = text[i];
+    if(inQuotes){
+      if(ch === '"'){
+        if(text[i+1] === '"'){ cell += '"'; i++; }
+        else inQuotes = false;
+      } else cell += ch;
+    } else if(ch === '"'){ inQuotes = true; }
+    else if(ch === ","){ row.push(cell); cell = ""; }
+    else if(ch === "\n" || ch === "\r"){
+      if(ch === "\r" && text[i+1] === "\n") i++;
+      row.push(cell); cell = "";
+      if(row.length > 1 || row[0].trim() !== "") rows.push(row);
+      row = [];
+    } else cell += ch;
+  }
+  row.push(cell);
+  if(row.length > 1 || row[0].trim() !== "") rows.push(row);
+  return rows;
+}
+
+function truthy(v){ return /^(yes|y|true|1)$/i.test(String(v||"").trim()); }
+
+function validateImport(text){
+  var rows = parseCSV(text);
+  var errors = [];
+  if(rows.length < 2) return {errors:["The file has no data rows. Export a backup from this portal and import that file."]};
+  var header = rows[0].map(function(h){ return h.trim().toLowerCase(); });
+  function idx(name){ return header.indexOf(name); }
+  var hasType = idx("type") !== -1;
+  // accept a simple spreadsheet too: date + weight_kg (or weight)
+  var weightCol = idx("weight_kg") !== -1 ? "weight_kg" : "weight";
+  var waistCol = idx("waist_cm") !== -1 ? "waist_cm" : "waist";
+  if(idx("date") === -1 || idx(weightCol) === -1){
+    return {errors:["Could not find the expected columns. The file needs at least “date” and “weight_kg” columns — a CSV exported from this portal has everything."]};
+  }
+  var profile = null, entries = [];
+  for(var r=1;r<rows.length;r++){
+    var cells = rows[r];
+    function get(name){ var i = idx(name); return i === -1 ? "" : String(cells[i]||"").trim(); }
+    var type = hasType ? get("type").toLowerCase() : "weigh_in";
+    if(type === "profile"){
+      var height = num(get("height_cm")), baseW = num(get("baseline_weight_kg"));
+      var baseWaist = get("baseline_waist_cm") === "" ? null : num(get("baseline_waist_cm"));
+      if(!get("name")) errors.push("Profile row: name is missing.");
+      if(height == null || height < 100 || height > 250) errors.push("Profile row: height_cm must be between 100 and 250.");
+      if(baseW == null || baseW < 30 || baseW > 400) errors.push("Profile row: baseline_weight_kg must be between 30 and 400.");
+      if(baseWaist != null && (baseWaist < 40 || baseWaist > 250)) errors.push("Profile row: baseline_waist_cm looks wrong.");
+      if(!parseDate(get("baseline_date"))) errors.push("Profile row: baseline_date must be a date like 2026-01-05.");
+      profile = { name:get("name"), club:get("club"), team:get("team"), heightCm:height,
+        baselineWeight:baseW, baselineWaist:baseWaist, baselineDate:get("baseline_date") };
+    } else if(type === "weigh_in" || type === ""){
+      var date = get("date"), weight = num(get(weightCol));
+      var waist = get(waistCol) === "" ? null : num(get(waistCol));
+      var week = get("week") === "" ? null : num(get("week"));
+      var rowNo = r+1;
+      if(!parseDate(date)){ errors.push("Row "+rowNo+": date must be like 2026-01-05."); continue; }
+      if(weight == null || weight < 30 || weight > 400){ errors.push("Row "+rowNo+": weight_kg must be between 30 and 400."); continue; }
+      if(waist != null && (waist < 40 || waist > 250)){ errors.push("Row "+rowNo+": waist_cm looks wrong."); continue; }
+      if(week != null && (week < 1 || week > 60)){ errors.push("Row "+rowNo+": week must be between 1 and 60."); continue; }
+      entries.push({ id:uid(), date:date, weight:weight, waist:waist,
+        season:get("season") || "Season 1", week:week,
+        hatTrick:truthy(get("hat_trick")), penaltyTry:truthy(get("penalty_try")),
+        achievement:get("achievement"), note:get("note") });
+    } else {
+      errors.push("Row "+(r+1)+": unknown type “"+type+"”.");
+    }
+  }
+  if(!profile && !state.profile){
+    errors.push("This file has weigh-ins but no profile row, and no portal is set up yet. Set up your portal first, then import again to add the weigh-ins.");
+  }
+  return {errors:errors, profile:profile, entries:entries};
+}
+
+function handleImportFile(file){
+  if(!file) return;
+  var reader = new FileReader();
+  reader.onload = function(){
+    var result = validateImport(String(reader.result || ""));
+    if(result.errors.length){
+      showModal("That file could not be imported",
+        "<p>Nothing has been changed. Please fix the following and try again:</p><ul>"
+        + result.errors.slice(0,10).map(function(e){ return "<li>"+esc(e)+"</li>"; }).join("")
+        + (result.errors.length>10 ? "<li>…and "+(result.errors.length-10)+" more.</li>" : "")
+        + "</ul>",
+        [{label:"OK", kind:"primary"}]);
+      return;
+    }
+    ui.pendingImport = result;
+    var summary = "<p>The file contains "
+      + (result.profile ? "a profile for <strong>"+esc(result.profile.name)+"</strong> and " : "")
+      + "<strong>"+result.entries.length+" weigh-in"+(result.entries.length===1?"":"s")+"</strong>.</p>";
+    if(state.profile){
+      summary += "<p>Your current portal has "+state.entries.length+" weigh-in"
+        + (state.entries.length===1?"":"s")+". <strong>Replace</strong> swaps everything for the file\u2019s contents. "
+        + "<strong>Merge</strong> keeps your profile and adds any weigh-ins that are not already here "
+        + "(same date, weight and season counts as already here).</p>";
+      showModal("Import CSV", summary, [
+        {label:"Cancel"},
+        {label:"Merge weigh-ins", kind:"ghost", onClick:function(){ applyImport("merge"); }},
+        {label:"Replace everything", kind:"primary", onClick:function(){ applyImport("replace"); }}
+      ]);
+    } else {
+      summary += "<p>This will set up your portal from the file.</p>";
+      showModal("Import CSV", summary, [
+        {label:"Cancel"},
+        {label:"Import", kind:"primary", onClick:function(){ applyImport("replace"); }}
+      ]);
+    }
+  };
+  reader.onerror = function(){ toast("Could not read that file"); };
+  reader.readAsText(file);
+}
+
+function applyImport(mode){
+  var imp = ui.pendingImport;
+  if(!imp) return;
+  ui.pendingImport = null;
+  if(mode === "replace"){
+    state = {
+      profile: imp.profile || state.profile,
+      entries: imp.entries,
+      example: false
+    };
+    ui.editingId = null; ui.chartSeason = "all"; ui.selectedPoint = null;
+    save(); render();
+    toast("Portal imported — "+imp.entries.length+" weigh-ins");
+  } else {
+    var existing = {};
+    state.entries.forEach(function(e){
+      existing[e.date+"|"+e.weight+"|"+(e.season||"Season 1")] = true;
+    });
+    var added = 0;
+    imp.entries.forEach(function(e){
+      var key = e.date+"|"+e.weight+"|"+(e.season||"Season 1");
+      if(!existing[key]){ state.entries.push(e); existing[key] = true; added++; }
+    });
+    state.example = false;
+    ui.selectedPoint = null;
+    save(); render();
+    toast(added ? "Added "+added+" weigh-in"+(added===1?"":"s") : "Nothing new to add — all already here");
+  }
+}
+
+/* ---------- example data (fictional) ---------- */
+function loadExample(){
+  function e(date, weight, waist, season, week, extra){
+    var entry = {id:uid(), date:date, weight:weight, waist:waist, season:season, week:week,
+      hatTrick:false, penaltyTry:false, achievement:"", note:""};
+    if(extra) for(var k in extra) entry[k] = extra[k];
+    return entry;
+  }
+  state = {
+    example: true,
+    profile: { name:"Jamie Example", club:"Example Rugby Club", team:"Example XV",
+      heightCm:178, baselineWeight:118.4, baselineWaist:124, baselineDate:"2025-01-06" },
+    entries: [
+      e("2025-01-13",117.1,123,"Season 1",1),
+      e("2025-01-20",116.8,null,"Season 1",2),
+      e("2025-01-27",115.2,121,"Season 1",3,{hatTrick:true,note:"First hat trick of the season."}),
+      e("2025-02-03",115.6,null,"Season 1",4),
+      e("2025-02-10",114.0,120,"Season 1",5),
+      e("2025-02-17",113.3,null,"Season 1",6),
+      e("2025-02-24",112.1,118,"Season 1",7,{achievement:"Player of the match"}),
+      e("2025-03-03",111.8,null,"Season 1",8),
+      e("2025-03-10",110.9,117,"Season 1",9),
+      e("2025-03-17",110.2,116,"Season 1",10,{penaltyTry:true}),
+      e("2025-09-08",111.0,117,"Season 2",1,{note:"Back after the summer break."}),
+      e("2025-09-15",109.8,null,"Season 2",2),
+      e("2025-09-22",108.9,115,"Season 2",3,{hatTrick:true}),
+      e("2025-09-29",108.4,null,"Season 2",4),
+      e("2025-10-06",107.2,114,"Season 2",5),
+      e("2025-10-13",106.8,113,"Season 2",6)
+    ]
+  };
+  ui.editingId = null; ui.chartSeason = "all"; ui.selectedPoint = null; ui.showSettings = false;
+  save(); render();
+  window.scrollTo(0,0);
+  toast("Example data loaded — reset any time to start your own");
+}
+
+/* ---------- README / blank template ---------- */
+function readmeText(){
+  return [
+    "# Rugby Weigh-In Portal",
+    "",
+    "A free, blank weigh-in portal for rugby players (or anyone) tracking weight",
+    "loss season by season. Record each weigh-in and see your career chart, season",
+    "summaries, waist change, BMI, loss streaks and milestone targets (5%–35% of",
+    "your baseline, plus a BMI 25 target) update as you go.",
+    "",
+    "## Use it",
+    "",
+    "Open the hosted page (or open `index.html` straight from a file), add your",
+    "name, height and baseline weight, then add a weigh-in each week. Hat tricks,",
+    "penalty tries and achievements can be flagged on any weigh-in.",
+    "",
+    "## Your data stays in your browser",
+    "",
+    "There is no server, no account and no tracking. Each visitor's data is saved",
+    "only in their own browser on their own device, so nobody can see anyone",
+    "else's record. The flip side: browser storage can be cleared, and data does",
+    "not follow you between devices. Use **Export CSV backup** in the \"Your data\"",
+    "section now and then, keep the file somewhere safe, and import it to restore",
+    "or move your portal.",
+    "",
+    "## Host your own copy on GitHub Pages",
+    "",
+    "1. Create a free account at github.com if you do not have one.",
+    "2. Create a new **public** repository, e.g. `rugby-weigh-in-portal`.",
+    "3. Upload `index.html` and this `README.md` (Add file → Upload files).",
+    "4. Go to **Settings → Pages**, set the source to the `main` branch (root),",
+    "   and save.",
+    "5. GitHub gives you a public link like",
+    "   `yourusername.github.io/rugby-weigh-in-portal` — share that link.",
+    "",
+    "Anyone opening the link gets their own blank portal. The `index.html` file",
+    "contains no personal data.",
+    ""
+  ].join("\n");
+}
+
+function downloadBlankTemplate(){
+  var clone = document.documentElement.cloneNode(true);
+  var app = clone.querySelector("#app");
+  if(app) app.innerHTML = "";
+  var modal = clone.querySelector("#modalBackdrop");
+  if(modal){ modal.classList.remove("open"); }
+  var title = clone.querySelector("#modalTitle"); if(title) title.textContent = "";
+  var body = clone.querySelector("#modalBody"); if(body) body.innerHTML = "";
+  var buttons = clone.querySelector("#modalButtons"); if(buttons) buttons.innerHTML = "";
+  var toastEl = clone.querySelector("#toast");
+  if(toastEl){ toastEl.textContent = ""; toastEl.classList.remove("show"); }
+  download("index.html", "<!doctype html>\n" + clone.outerHTML + "\n", "text/html;charset=utf-8");
+  toast("Blank index.html downloaded — it contains none of your data");
+}
+
+/* ---------- form handling ---------- */
+function readProfileForm(form){
+  var fd = new FormData(form);
+  var profile = {
+    name: String(fd.get("name")||"").trim(),
+    club: String(fd.get("club")||"").trim(),
+    team: String(fd.get("team")||"").trim(),
+    heightCm: num(fd.get("heightCm")),
+    baselineWeight: num(fd.get("baselineWeight")),
+    baselineWaist: String(fd.get("baselineWaist")||"").trim() === "" ? null : num(fd.get("baselineWaist")),
+    baselineDate: String(fd.get("baselineDate")||"").trim()
+  };
+  var errors = [];
+  if(!profile.name) errors.push("Please add your name.");
+  if(profile.heightCm == null || profile.heightCm < 100 || profile.heightCm > 250)
+    errors.push("Height must be between 100 and 250 cm.");
+  if(profile.baselineWeight == null || profile.baselineWeight < 30 || profile.baselineWeight > 400)
+    errors.push("Baseline weight must be between 30 and 400 kg.");
+  if(profile.baselineWaist != null && (profile.baselineWaist < 40 || profile.baselineWaist > 250))
+    errors.push("Baseline waist looks wrong — check it is in centimetres.");
+  if(!parseDate(profile.baselineDate)) errors.push("Please choose a baseline date.");
+  return {profile:profile, errors:errors};
+}
+function showErrors(errors){
+  showModal("A couple of things to fix",
+    "<ul>"+errors.map(function(e){ return "<li>"+esc(e)+"</li>"; }).join("")+"</ul>",
+    [{label:"OK", kind:"primary"}]);
+}
+
+function bind(d){
+  var setupForm = document.getElementById("setupForm");
+  if(setupForm){
+    setupForm.addEventListener("submit", function(ev){
+      ev.preventDefault();
+      var res = readProfileForm(setupForm);
+      if(res.errors.length){ showErrors(res.errors); return; }
+      state = { profile:res.profile, entries:[], example:false };
+      save(); render(); window.scrollTo(0,0);
+      toast("Your portal is ready, "+res.profile.name.split(" ")[0]);
+    });
+  }
+  var loadBtn = document.getElementById("loadExample");
+  if(loadBtn) loadBtn.addEventListener("click", loadExample);
+
+  var settingsForm = document.getElementById("settingsForm");
+  if(settingsForm){
+    settingsForm.addEventListener("submit", function(ev){
+      ev.preventDefault();
+      var res = readProfileForm(settingsForm);
+      if(res.errors.length){ showErrors(res.errors); return; }
+      state.profile = res.profile;
+      ui.showSettings = false;
+      save(); render();
+      toast("Profile saved");
+    });
+  }
+  var toggleSettings = document.getElementById("toggleSettings");
+  if(toggleSettings) toggleSettings.addEventListener("click", function(){
+    ui.showSettings = !ui.showSettings; render();
+    var el = document.getElementById("data");
+    if(el) el.scrollIntoView();
+  });
+
+  var entryForm = document.getElementById("entryForm");
+  if(entryForm){
+    entryForm.addEventListener("submit", function(ev){
+      ev.preventDefault();
+      var fd = new FormData(entryForm);
+      var entry = {
+        id: ui.editingId || uid(),
+        date: String(fd.get("date")||"").trim(),
+        weight: num(fd.get("weight")),
+        waist: String(fd.get("waist")||"").trim() === "" ? null : num(fd.get("waist")),
+        season: String(fd.get("season")||"").trim() || "Season 1",
+        week: String(fd.get("week")||"").trim() === "" ? null : Math.round(num(fd.get("week"))),
+        hatTrick: fd.get("hatTrick") === "on",
+        penaltyTry: fd.get("penaltyTry") === "on",
+        achievement: String(fd.get("achievement")||"").trim(),
+        note: String(fd.get("note")||"").trim()
+      };
+      var errors = [];
+      if(!parseDate(entry.date)) errors.push("Please choose the weigh-in date.");
+      if(entry.weight == null || entry.weight < 30 || entry.weight > 400)
+        errors.push("Weight must be between 30 and 400 kg.");
+      if(entry.waist != null && (entry.waist < 40 || entry.waist > 250))
+        errors.push("Waist looks wrong — check it is in centimetres.");
+      if(entry.week != null && (entry.week < 1 || entry.week > 60))
+        errors.push("Week number must be between 1 and 60.");
+      if(errors.length){ showErrors(errors); return; }
+      if(ui.editingId){
+        state.entries = state.entries.map(function(e){ return e.id === entry.id ? entry : e; });
+        ui.editingId = null;
+        toast("Weigh-in updated");
+      } else {
+        state.entries.push(entry);
+        toast("Weigh-in added — "+fmt(entry.weight)+" kg");
+      }
+      ui.selectedPoint = null;
+      save(); render();
+      var dash = document.getElementById("dashboard");
+      if(dash) dash.scrollIntoView();
+    });
+  }
+  var cancelEdit = document.getElementById("cancelEdit");
+  if(cancelEdit) cancelEdit.addEventListener("click", function(){
+    ui.editingId = null; render();
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-edit]"), function(btn){
+    btn.addEventListener("click", function(){
+      ui.editingId = btn.getAttribute("data-edit");
+      render();
+      var add = document.getElementById("add");
+      if(add) add.scrollIntoView();
+      var w = document.querySelector('#entryForm input[name="weight"]');
+      if(w) w.focus();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-delete]"), function(btn){
+    btn.addEventListener("click", function(){
+      var id = btn.getAttribute("data-delete");
+      var entry = null;
+      state.entries.forEach(function(e){ if(e.id === id) entry = e; });
+      if(!entry) return;
+      showModal("Delete this weigh-in?",
+        "<p>"+fmt(entry.weight)+" kg on "+esc(fmtDate(entry.date))+" ("+esc(entry.season||"Season 1")+"). "
+        + "This cannot be undone.</p>",
+        [{label:"Cancel"},
+         {label:"Delete", kind:"danger", onClick:function(){
+            state.entries = state.entries.filter(function(e){ return e.id !== id; });
+            if(ui.editingId === id) ui.editingId = null;
+            ui.selectedPoint = null;
+            save(); render(); toast("Weigh-in deleted");
+         }}]);
+    });
+  });
+
+  var chartSeason = document.getElementById("chartSeason");
+  if(chartSeason) chartSeason.addEventListener("change", function(){
+    ui.chartSeason = chartSeason.value;
+    ui.selectedPoint = null;
+    render();
+    var chart = document.getElementById("chart");
+    if(chart) chart.scrollIntoView();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".chart-point"), function(pt){
+    function select(){
+      ui.selectedPoint = parseInt(pt.getAttribute("data-point"), 10);
+      render();
+      var chart = document.getElementById("chart");
+      if(chart) chart.scrollIntoView({block:"nearest"});
+    }
+    pt.addEventListener("click", select);
+    pt.addEventListener("keydown", function(ev){
+      if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); select(); }
+    });
+  });
+
+  var exportBtn = document.getElementById("exportCsv");
+  if(exportBtn) exportBtn.addEventListener("click", exportCSV);
+
+  var importBtn = document.getElementById("importBtn");
+  if(importBtn) importBtn.addEventListener("click", function(){
+    document.getElementById("importFile").click();
+  });
+
+  var copyBtn = document.getElementById("copySummary");
+  if(copyBtn) copyBtn.addEventListener("click", function(){
+    var box = document.getElementById("summaryBox");
+    var text = box ? box.value : summaryText(derive());
+    function fallback(){
+      if(box){ box.focus(); box.select(); }
+      try{
+        if(document.execCommand("copy")){ toast("Summary copied"); return; }
+      }catch(e){}
+      toast("Select the summary text and copy it");
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ toast("Summary copied"); }, fallback);
+    } else fallback();
+  });
+
+  var resetBtn = document.getElementById("resetAll");
+  if(resetBtn) resetBtn.addEventListener("click", function(){
+    showModal("Reset all data?",
+      "<p>This removes your profile and all "+state.entries.length+" weigh-in"
+      + (state.entries.length===1?"":"s")+" from this browser, returning the portal to blank. "
+      + "It cannot be undone — export a CSV backup first if you might want this data back.</p>",
+      [{label:"Cancel"},
+       {label:"Reset everything", kind:"danger", onClick:function(){
+          state = blankState();
+          ui.editingId = null; ui.chartSeason = "all";
+          ui.selectedPoint = null; ui.showSettings = false;
+          save(); render(); window.scrollTo(0,0);
+          toast("Portal reset to blank");
+       }}]);
+  });
+
+  var dlHtml = document.getElementById("downloadHtml");
+  if(dlHtml) dlHtml.addEventListener("click", downloadBlankTemplate);
+  var dlReadme = document.getElementById("downloadReadme");
+  if(dlReadme) dlReadme.addEventListener("click", function(){
+    download("README.md", readmeText(), "text/markdown;charset=utf-8");
+    toast("README.md downloaded");
+  });
+}
+
+document.getElementById("importFile").addEventListener("change", function(){
+  var file = this.files && this.files[0];
+  this.value = "";
+  handleImportFile(file);
+});
+
+render();
+})();
+</script>
+</body>
+</html>
