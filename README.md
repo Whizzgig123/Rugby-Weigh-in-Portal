@@ -16,9 +16,9 @@ Everything you enter is stored **only in your own browser** (localStorage)
 on the device you're using. Nothing is sent to a server, and nobody else
 can see your data.
 
-Because browser storage can be cleared, use **Export CSV** now and then to
-keep a backup. You can restore it any time with **Import CSV**, including
-on a different device or browser.
+Because browser storage can be cleared, the portal prompts you at least
+once a month to **Export CSV** as a backup. You can restore it any time
+with **Import CSV**, including on a different device or browser.
 
 ## Features
 
@@ -27,19 +27,10 @@ on a different device or browser.
 - Milestones at 5%, 10%, 15% … of baseline weight, plus a BMI 25 target
 - Current and best loss streaks, BMI and waist tracking
 - Hat-trick and penalty-try flags on weigh-ins
+- Manual entry of previous weigh-ins, several at a time, for bringing
+  your history over by hand
 - CSV export/import and a copyable text summary
 - Works on phone and desktop, and as a single downloaded HTML file
-
-## Host your own copy
-
-1. Fork or download this repository.
-2. In your repository, go to **Settings → Pages**.
-3. Set the source to deploy from the `main` branch (root folder) and save.
-4. Your portal will be live at
-   `https://yourusername.github.io/your-repo-name/`.
-
-The whole app is the single `index.html` file — no build step, no
-dependencies.
 
 ## Licence
 

@@ -63,6 +63,7 @@
     background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
     box-shadow:var(--shadow);padding:18px;margin:14px 0;scroll-margin-top:64px;
   }
+  @media(max-width:760px){ section.card{scroll-margin-top:168px} }
   section.card h2{margin:0 0 4px;font-size:1.18rem;letter-spacing:-.01em}
   section.card h3{margin:16px 0 6px;font-size:1rem}
   .hint{color:var(--muted);font-size:.9rem;margin:0 0 12px}
@@ -179,6 +180,13 @@
   .h-note{margin-top:7px;font-size:.92rem}
   .h-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 
+  .bf-row{border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+  .bf-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+  .bf-head strong{font-size:.95rem}
+  .bf-fields{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+  .bf-fields .wide{grid-column:1/-1}
+  @media(max-width:380px){ .bf-fields{grid-template-columns:1fr} }
+
   .empty{
     border:2px dashed var(--line);border-radius:12px;padding:22px 16px;text-align:center;color:var(--muted);
   }
@@ -243,11 +251,25 @@ var ui = {
   editingId: null,
   showSettings: false,
   selectedPoint: null,   // index into current chart points, null = latest
-  pendingImport: null
+  pendingImport: null,
+  backfillRows: null,      // draft rows for manual backfill (in memory only)
+  skipBackfillCapture: false
 };
 
 /* ---------- storage ---------- */
-function blankState(){ return { profile:null, entries:[], example:false }; }
+function blankState(){ return { profile:null, entries:[], example:false,
+  backup:{ lastExportDate:null, snoozeUntil:null, firstUseDate:null } }; }
+function cleanBackup(b){
+  b = (b && typeof b === "object") ? b : {};
+  function dateOrNull(v){ return parseDate(v) ? v : null; }
+  return { lastExportDate:dateOrNull(b.lastExportDate),
+           snoozeUntil:dateOrNull(b.snoozeUntil),
+           firstUseDate:dateOrNull(b.firstUseDate) };
+}
+function ensureBackup(){
+  if(!state.backup) state.backup = cleanBackup(null);
+  return state.backup;
+}
 function load(){
   try{
     var raw = window.localStorage.getItem(STORAGE_KEY);
@@ -257,7 +279,8 @@ function load(){
     return {
       profile: parsed.profile || null,
       entries: Array.isArray(parsed.entries) ? parsed.entries : [],
-      example: !!parsed.example
+      example: !!parsed.example,
+      backup: cleanBackup(parsed.backup)
     };
   }catch(e){
     storageOK = false;
@@ -574,13 +597,46 @@ function setupHTML(){
     + '<button class="btn teal" id="loadExample" type="button">Load example data</button>'
     + '<button class="btn ghost" id="importBtn" type="button">Import a CSV backup</button>'
     + '</div></section>'
-    + '<section class="card"><h2>Share it with your team</h2>'
-    + '<p class="hint">Want to host this blank portal so others can use it for themselves? '
-    + 'Download the files and put them on GitHub Pages for free — full steps inside.</p>'
-    + hostingHTML()
-    + '</section>'
     + dataNoteHTML()
     + '</div></main>' + footerHTML();
+}
+
+function daysBetweenISO(fromISO, toISO){
+  var a = parseDate(fromISO), b = parseDate(toISO);
+  if(!a || !b) return 0;
+  return Math.round((b - a) / 86400000);
+}
+function backupReferenceDate(d){
+  var b = ensureBackup();
+  // Last export if there is one; otherwise when this portal was set up.
+  // Portals created before backup tracking existed have no setup date,
+  // so fall back to their first weigh-in (or baseline).
+  return b.lastExportDate || b.firstUseDate
+    || (d.entries.length ? d.entries[0].date : state.profile.baselineDate);
+}
+function backupDue(d){
+  if(!state.profile || state.example || !d.entries.length) return false;
+  var b = ensureBackup();
+  if(b.snoozeUntil && todayISO() < b.snoozeUntil) return false;
+  return daysBetweenISO(backupReferenceDate(d), todayISO()) >= 30;
+}
+function lastBackupText(){
+  var b = ensureBackup();
+  return b.lastExportDate ? fmtDate(b.lastExportDate) : "never";
+}
+function backupBannerHTML(d){
+  if(!backupDue(d)) return "";
+  var b = ensureBackup();
+  var since = b.lastExportDate
+    ? "Your last CSV backup was on " + fmtDate(b.lastExportDate) + ", over a month ago."
+    : "You have not exported a CSV backup yet.";
+  return '<div class="banner warn"><strong>Time for a monthly backup</strong>'
+    + since + ' Your weigh-ins live only in this browser, so if its storage is cleared '
+    + 'they are gone. A CSV backup keeps a copy you can import back any time.'
+    + '<div class="btnrow">'
+    + '<button class="btn primary small" type="button" id="exportCsvNow">Export CSV now</button>'
+    + '<button class="btn ghost small" type="button" id="remindLater">Remind me later</button>'
+    + '</div></div>';
 }
 
 function dataNoteHTML(){
@@ -592,8 +648,7 @@ function dataNoteHTML(){
 }
 
 function footerHTML(){
-  return '<footer><div class="wrap">Rugby Weigh-In Portal · a free, blank template anyone can host and use. '
-    + 'Your data never leaves your browser.</div></footer>';
+  return '<footer><div class="wrap">Rugby Weigh-In Portal · your data never leaves your browser.</div></footer>';
 }
 
 function dashboardHTML(d){
@@ -703,7 +758,8 @@ function addFormHTML(d){
     return '<option value="'+esc(s)+'"></option>';
   }).join("");
   return '<section class="card" id="add"><h2>'+(editing?"Edit weigh-in":"Add a weigh-in")+'</h2>'
-    + '<p class="hint">'+(editing?"Change the details and save.":"Record this week\u2019s weigh-in. Only the date, weight and season are needed.")+'</p>'
+    + '<p class="hint">'+(editing?"Change the details and save."
+      :"Record a weigh-in — this week\u2019s, or a past one you missed: just pick its date and it slots into your chart and seasons in date order. Only the date, weight and season are needed. Adding several past weigh-ins at once? Use <a href=\"#backfill\">Add previous weigh-ins</a> below.")+'</p>'
     + '<form id="entryForm" novalidate><div class="fields">'
     + field("Date","date","date",e.date,'required')
     + field("Weight (kg)","weight","number",e.weight,'required min="30" max="400" step="0.1" inputmode="decimal" placeholder="e.g. 104.6"')
@@ -721,6 +777,102 @@ function addFormHTML(d){
     + '</div><div class="btnrow">'
     + '<button class="btn primary" type="submit">'+(editing?"Save changes":"Add weigh-in")+'</button>'
     + (editing?'<button class="btn ghost" type="button" id="cancelEdit">Cancel</button>':'')
+    + '</div></form></section>';
+}
+
+/* ---------- manual backfill of previous weigh-ins ---------- */
+function addDaysISO(iso, days){
+  var d = parseDate(iso);
+  if(!d) return todayISO();
+  d.setDate(d.getDate() + days);
+  return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate());
+}
+function blankBackfillRow(date, season, week){
+  return { date:date || todayISO(), weight:"", waist:"", season:season || "Season 1",
+    week:(week == null ? "" : String(week)), hatTrick:false, penaltyTry:false, note:"" };
+}
+function defaultBackfillRows(d){
+  // Five rows pre-spaced a week apart. With weigh-ins already recorded they
+  // sit in the five weeks before your earliest one (the usual backfill);
+  // on a fresh portal they run weekly from your baseline. Every date and
+  // season is editable, and blank rows below follow your changes.
+  var start, season;
+  if(d.entries.length){
+    start = addDaysISO(d.entries[0].date, -35);
+    season = d.entries[0].season || "Season 1";
+  } else {
+    start = addDaysISO(state.profile.baselineDate, 7);
+    season = "Season 1";
+  }
+  var rows = [];
+  for(var i=0;i<5;i++) rows.push(blankBackfillRow(addDaysISO(start, i*7), season, null));
+  return rows;
+}
+function nextBackfillRow(prev){
+  var week = (prev && prev.week !== "" && prev.week != null && isFinite(+prev.week))
+    ? +prev.week + 1 : null;
+  return blankBackfillRow(prev && prev.date ? addDaysISO(prev.date, 7) : todayISO(),
+    prev ? prev.season : "Season 1", week);
+}
+function captureBackfillRows(){
+  var form = document.getElementById("backfillForm");
+  if(!form) return ui.backfillRows;
+  var rows = [];
+  Array.prototype.forEach.call(form.querySelectorAll(".bf-row"), function(rowEl){
+    function val(name){
+      var input = rowEl.querySelector('[name="'+name+'"]');
+      return input ? input.value : "";
+    }
+    function checked(name){
+      var input = rowEl.querySelector('[name="'+name+'"]');
+      return !!(input && input.checked);
+    }
+    rows.push({ date:val("date"), weight:val("weight"), waist:val("waist"),
+      season:val("season"), week:val("week"), hatTrick:checked("hatTrick"),
+      penaltyTry:checked("penaltyTry"), note:val("note") });
+  });
+  if(rows.length) ui.backfillRows = rows;
+  return ui.backfillRows;
+}
+
+function backfillHTML(d){
+  if(!ui.backfillRows || !ui.backfillRows.length) ui.backfillRows = defaultBackfillRows(d);
+  var seasonOptions = seasonsInOrder(d.entries).map(function(s){
+    return '<option value="'+esc(s)+'"></option>';
+  }).join("");
+  var rowsHTML = ui.backfillRows.map(function(r, i){
+    return '<div class="bf-row"><div class="bf-head"><strong>Weigh-in '+(i+1)+'</strong>'
+      + (ui.backfillRows.length > 1
+          ? '<button class="btn ghost small" type="button" data-bf-remove="'+i+'" aria-label="Remove row '+(i+1)+'">Remove row</button>'
+          : '')
+      + '</div><div class="bf-fields">'
+      + field("Date","date","date",r.date,'required')
+      + field("Weight (kg)","weight","number",r.weight,'min="30" max="400" step="0.1" inputmode="decimal" placeholder="e.g. 104.6"')
+      + field("Waist (cm)","waist","number",r.waist,'min="40" max="250" step="0.1" inputmode="decimal"',true)
+      + field("Week number","week","number",r.week,'min="1" max="60" step="1" inputmode="numeric"',true)
+      + '<label class="field wide">Season<input type="text" name="season" aria-label="Season" value="'+esc(r.season||"Season 1")+'" list="bfSeasonList" placeholder="e.g. Season 1"></label>'
+      + '<label class="field wide">Note <span class="opt">(optional)</span>'
+      + '<textarea name="note" aria-label="Note" rows="1" placeholder="Anything worth remembering">'+esc(r.note||"")+'</textarea></label>'
+      + '<div class="wide"><div class="checks">'
+      + '<label class="check"><input type="checkbox" name="hatTrick" aria-label="Hat trick"'+(r.hatTrick?" checked":"")+'> Hat trick</label>'
+      + '<label class="check"><input type="checkbox" name="penaltyTry" aria-label="Penalty try"'+(r.penaltyTry?" checked":"")+'> Penalty try</label>'
+      + '</div></div>'
+      + '</div></div>';
+  }).join("");
+  return '<section class="card" id="backfill"><h2>Add previous weigh-ins</h2>'
+    + '<p class="hint">Bringing your history over from an old portal? Type past weigh-ins in here, '
+    + 'several at a time — no spreadsheet needed. Rows are pre-spaced a week apart and the season '
+    + 'carries down: change a date, season or week number and the blank rows below follow. '
+    + 'Leave any rows you do not need blank and they are ignored. Everything is sorted into your '
+    + 'chart and seasons by date when you save, whatever order you enter it in.</p>'
+    + '<form id="backfillForm" novalidate>'
+    + '<datalist id="bfSeasonList">'+seasonOptions+'</datalist>'
+    + rowsHTML
+    + '<div class="btnrow">'
+    + '<button class="btn primary" type="submit">Save all weigh-ins</button>'
+    + '<button class="btn ghost" type="button" id="bfAddRow">Add another row</button>'
+    + '<button class="btn ghost" type="button" id="bfAddFive">Add 5 more rows</button>'
+    + '<button class="btn ghost" type="button" id="bfClear">Clear rows</button>'
     + '</div></form></section>';
 }
 
@@ -828,6 +980,9 @@ function dataHTML(d){
     + '<button class="btn ghost" type="button" id="importBtn">Import CSV</button>'
     + '<button class="btn ghost" type="button" id="copySummary">Copy text summary</button>'
     + '</div>'
+    + '<p class="small" style="margin-top:10px">Last backup: <strong>' + esc(lastBackupText()) + '</strong>. '
+    + 'Because your data lives only in this browser, exporting a CSV about once a month '
+    + 'protects it if browser storage is ever cleared — the portal will remind you when one is due.</p>'
     + '<h3>Text summary</h3>'
     + '<textarea class="summary" id="summaryBox" readonly aria-label="Copyable text summary">'+esc(summaryText(d))+'</textarea>'
     + '<h3>Profile &amp; baseline</h3>'
@@ -836,36 +991,16 @@ function dataHTML(d){
     + (ui.showSettings
         ? '<div style="margin-top:14px">'+profileFormHTML(state.profile,"settingsForm","Save profile")+'</div>'
         : '')
-    + hostingHTML()
     + '<h3>Start again</h3>'
     + '<p class="hint">Remove your profile and every weigh-in from this browser. Export a CSV first if you might want them back.</p>'
     + '<div class="btnrow" style="margin-top:0"><button class="btn danger" type="button" id="resetAll">Reset all data</button></div>'
     + '</section>';
 }
 
-function hostingHTML(){
-  return '<details><summary>Host your own copy on GitHub Pages (free)</summary>'
-    + '<p class="small">This portal is a single self-contained HTML file — no server, no database, no build step. '
-    + 'Anyone who opens your hosted copy gets their own blank portal, and their data stays in their own browser.</p>'
-    + '<ol>'
-    + '<li>Download the two files below: <code>index.html</code> (the portal itself, blank) and <code>README.md</code> (what it is and how to use it).</li>'
-    + '<li>Create a free account at <code>github.com</code> if you do not have one.</li>'
-    + '<li>Create a new <strong>public</strong> repository, for example <code>rugby-weigh-in-portal</code>.</li>'
-    + '<li>Upload <code>index.html</code> and <code>README.md</code> to the repository (Add file → Upload files).</li>'
-    + '<li>In the repository, go to <strong>Settings → Pages</strong>, set the source to the <code>main</code> branch (root folder), and save.</li>'
-    + '<li>After a minute or so GitHub gives you a public link like <code>yourusername.github.io/rugby-weigh-in-portal</code> — that is the link to share.</li>'
-    + '</ol>'
-    + '<p class="small">The downloaded <code>index.html</code> is a blank template: it contains none of your data. '
-    + 'It also works opened straight from a file on a computer or phone, with no hosting at all.</p>'
-    + '<div class="btnrow">'
-    + '<button class="btn teal" type="button" id="downloadHtml">Download index.html (blank)</button>'
-    + '<button class="btn ghost" type="button" id="downloadReadme">Download README.md</button>'
-    + '</div></details>';
-}
 
 function mainHTML(d){
   var nav = '<nav class="chips" aria-label="Sections"><div class="wrap">'
-    + [["#dashboard","At a glance"],["#chart","Chart"],["#add","Add weigh-in"],
+    + [["#dashboard","At a glance"],["#chart","Chart"],["#add","Add weigh-in"],["#backfill","Previous weigh-ins"],
        ["#seasons","Seasons"],["#milestones","Milestones"],["#history","History"],["#data","Your data"]]
       .map(function(l){ return '<a href="'+l[0]+'">'+l[1]+'</a>'; }).join("")
     + '</div></nav>';
@@ -885,14 +1020,16 @@ function mainHTML(d){
       + 'Your baseline is set. Add your first weigh-in below after your next session, and the chart, '
       + 'seasons and milestones will start filling in.</div>';
   }
-  return nav + '<main><div class="wrap">' + banners
-    + dashboardHTML(d) + chartHTML(d) + addFormHTML(d)
+  return nav + '<main><div class="wrap">' + backupBannerHTML(d) + banners
+    + dashboardHTML(d) + chartHTML(d) + addFormHTML(d) + backfillHTML(d)
     + seasonsHTML(d) + milestonesHTML(d) + historyHTML(d)
     + dataNoteHTML() + dataHTML(d)
     + '</div></main>' + footerHTML();
 }
 
 function render(){
+  if(!ui.skipBackfillCapture) captureBackfillRows();
+  ui.skipBackfillCapture = false;
   var d = derive();
   if(ui.chartSeason !== "all" && seasonsInOrder(d.entries).indexOf(ui.chartSeason) === -1){
     ui.chartSeason = "all";
@@ -977,6 +1114,10 @@ function exportCSV(){
     rows.push(CSV_COLUMNS.map(function(c){ return csvCell(row[c]); }).join(","));
   });
   download("rugby-weigh-in-portal.csv", rows.join("\r\n") + "\r\n", "text/csv;charset=utf-8");
+  var backup = ensureBackup();
+  backup.lastExportDate = todayISO();
+  backup.snoozeUntil = null;
+  save(); render();
   toast("CSV backup downloaded");
 }
 
@@ -1102,12 +1243,16 @@ function applyImport(mode){
   if(!imp) return;
   ui.pendingImport = null;
   if(mode === "replace"){
+    var prevBackup = ensureBackup();
     state = {
       profile: imp.profile || state.profile,
       entries: imp.entries,
-      example: false
+      example: false,
+      backup: { lastExportDate: todayISO(), snoozeUntil: null,
+        firstUseDate: prevBackup.firstUseDate || todayISO() }
     };
     ui.editingId = null; ui.chartSeason = "all"; ui.selectedPoint = null;
+    ui.backfillRows = null; ui.skipBackfillCapture = true;
     save(); render();
     toast("Portal imported — "+imp.entries.length+" weigh-ins");
   } else {
@@ -1121,6 +1266,8 @@ function applyImport(mode){
       if(!existing[key]){ state.entries.push(e); existing[key] = true; added++; }
     });
     state.example = false;
+    ensureBackup().lastExportDate = todayISO();
+    ensureBackup().snoozeUntil = null;
     ui.selectedPoint = null;
     save(); render();
     toast(added ? "Added "+added+" weigh-in"+(added===1?"":"s") : "Nothing new to add — all already here");
@@ -1137,6 +1284,8 @@ function loadExample(){
   }
   state = {
     example: true,
+    backup: state.backup && state.backup.firstUseDate ? state.backup
+      : { lastExportDate:null, snoozeUntil:null, firstUseDate:todayISO() },
     profile: { name:"Jamie Example", club:"Example Rugby Club", team:"Example XV",
       heightCm:178, baselineWeight:118.4, baselineWaist:124, baselineDate:"2025-01-06" },
     entries: [
@@ -1159,65 +1308,10 @@ function loadExample(){
     ]
   };
   ui.editingId = null; ui.chartSeason = "all"; ui.selectedPoint = null; ui.showSettings = false;
+  ui.backfillRows = null; ui.skipBackfillCapture = true;
   save(); render();
   window.scrollTo(0,0);
   toast("Example data loaded — reset any time to start your own");
-}
-
-/* ---------- README / blank template ---------- */
-function readmeText(){
-  return [
-    "# Rugby Weigh-In Portal",
-    "",
-    "A free, blank weigh-in portal for rugby players (or anyone) tracking weight",
-    "loss season by season. Record each weigh-in and see your career chart, season",
-    "summaries, waist change, BMI, loss streaks and milestone targets (5%–35% of",
-    "your baseline, plus a BMI 25 target) update as you go.",
-    "",
-    "## Use it",
-    "",
-    "Open the hosted page (or open `index.html` straight from a file), add your",
-    "name, height and baseline weight, then add a weigh-in each week. Hat tricks,",
-    "penalty tries and achievements can be flagged on any weigh-in.",
-    "",
-    "## Your data stays in your browser",
-    "",
-    "There is no server, no account and no tracking. Each visitor's data is saved",
-    "only in their own browser on their own device, so nobody can see anyone",
-    "else's record. The flip side: browser storage can be cleared, and data does",
-    "not follow you between devices. Use **Export CSV backup** in the \"Your data\"",
-    "section now and then, keep the file somewhere safe, and import it to restore",
-    "or move your portal.",
-    "",
-    "## Host your own copy on GitHub Pages",
-    "",
-    "1. Create a free account at github.com if you do not have one.",
-    "2. Create a new **public** repository, e.g. `rugby-weigh-in-portal`.",
-    "3. Upload `index.html` and this `README.md` (Add file → Upload files).",
-    "4. Go to **Settings → Pages**, set the source to the `main` branch (root),",
-    "   and save.",
-    "5. GitHub gives you a public link like",
-    "   `yourusername.github.io/rugby-weigh-in-portal` — share that link.",
-    "",
-    "Anyone opening the link gets their own blank portal. The `index.html` file",
-    "contains no personal data.",
-    ""
-  ].join("\n");
-}
-
-function downloadBlankTemplate(){
-  var clone = document.documentElement.cloneNode(true);
-  var app = clone.querySelector("#app");
-  if(app) app.innerHTML = "";
-  var modal = clone.querySelector("#modalBackdrop");
-  if(modal){ modal.classList.remove("open"); }
-  var title = clone.querySelector("#modalTitle"); if(title) title.textContent = "";
-  var body = clone.querySelector("#modalBody"); if(body) body.innerHTML = "";
-  var buttons = clone.querySelector("#modalButtons"); if(buttons) buttons.innerHTML = "";
-  var toastEl = clone.querySelector("#toast");
-  if(toastEl){ toastEl.textContent = ""; toastEl.classList.remove("show"); }
-  download("index.html", "<!doctype html>\n" + clone.outerHTML + "\n", "text/html;charset=utf-8");
-  toast("Blank index.html downloaded — it contains none of your data");
 }
 
 /* ---------- form handling ---------- */
@@ -1256,7 +1350,9 @@ function bind(d){
       ev.preventDefault();
       var res = readProfileForm(setupForm);
       if(res.errors.length){ showErrors(res.errors); return; }
-      state = { profile:res.profile, entries:[], example:false };
+      state = { profile:res.profile, entries:[], example:false,
+        backup:{ lastExportDate:null, snoozeUntil:null, firstUseDate:todayISO() } };
+      ui.backfillRows = null; ui.skipBackfillCapture = true;
       save(); render(); window.scrollTo(0,0);
       toast("Your portal is ready, "+res.profile.name.split(" ")[0]);
     });
@@ -1357,6 +1453,139 @@ function bind(d){
     });
   });
 
+  var backfillForm = document.getElementById("backfillForm");
+  if(backfillForm){
+    // Changing a date/season/week re-spaces the still-blank rows below it,
+    // so a weekly history only needs its first row set up.
+    backfillForm.addEventListener("change", function(ev){
+      var input = ev.target;
+      if(!input || !input.name) return;
+      var rowEl = input;
+      while(rowEl && !(rowEl.classList && rowEl.classList.contains("bf-row"))) rowEl = rowEl.parentNode;
+      if(!rowEl) return;
+      var rowEls = Array.prototype.slice.call(backfillForm.querySelectorAll(".bf-row"));
+      var idx = rowEls.indexOf(rowEl);
+      if(idx === -1) return;
+      for(var j=idx+1;j<rowEls.length;j++){
+        var weightInput = rowEls[j].querySelector('[name="weight"]');
+        if(weightInput && weightInput.value.trim() !== "") continue;
+        if(input.name === "date" && parseDate(input.value)){
+          rowEls[j].querySelector('[name="date"]').value = addDaysISO(input.value, (j-idx)*7);
+        } else if(input.name === "season"){
+          rowEls[j].querySelector('[name="season"]').value = input.value;
+        } else if(input.name === "week" && input.value.trim() !== "" && isFinite(+input.value)){
+          rowEls[j].querySelector('[name="week"]').value = +input.value + (j-idx);
+        }
+      }
+    });
+
+    function addBackfillRows(count){
+      var rows = captureBackfillRows() || [];
+      var firstNew = rows.length;
+      for(var i=0;i<count;i++) rows.push(nextBackfillRow(rows[rows.length-1]));
+      ui.backfillRows = rows;
+      render();
+      var rowEls = document.querySelectorAll("#backfillForm .bf-row");
+      var target = rowEls[firstNew] && rowEls[firstNew].querySelector('[name="weight"]');
+      if(target){ target.scrollIntoView({block:"center"}); target.focus(); }
+    }
+    var bfAddRow = document.getElementById("bfAddRow");
+    if(bfAddRow) bfAddRow.addEventListener("click", function(){ addBackfillRows(1); });
+    var bfAddFive = document.getElementById("bfAddFive");
+    if(bfAddFive) bfAddFive.addEventListener("click", function(){ addBackfillRows(5); });
+    var bfClear = document.getElementById("bfClear");
+    if(bfClear) bfClear.addEventListener("click", function(){
+      ui.backfillRows = null; ui.skipBackfillCapture = true;
+      render();
+      var el = document.getElementById("backfill");
+      if(el) el.scrollIntoView();
+    });
+    Array.prototype.forEach.call(backfillForm.querySelectorAll("[data-bf-remove]"), function(btn){
+      btn.addEventListener("click", function(){
+        var rows = captureBackfillRows() || [];
+        rows.splice(parseInt(btn.getAttribute("data-bf-remove"), 10), 1);
+        ui.backfillRows = rows.length ? rows : null;
+        if(!rows.length) ui.skipBackfillCapture = true;
+        render();
+        var el = document.getElementById("backfill");
+        if(el) el.scrollIntoView({block:"nearest"});
+      });
+    });
+
+    backfillForm.addEventListener("submit", function(ev){
+      ev.preventDefault();
+      var rows = captureBackfillRows() || [];
+      var errors = [], toAdd = [], carrySeason = "";
+      rows.forEach(function(r, i){
+        var blank = String(r.weight).trim() === "" && String(r.waist).trim() === ""
+          && String(r.note).trim() === "" && !r.hatTrick && !r.penaltyTry;
+        if(String(r.season).trim() !== "") carrySeason = String(r.season).trim();
+        if(blank) return;
+        var rowNo = i + 1;
+        var entry = {
+          id: uid(),
+          date: String(r.date).trim(),
+          weight: num(r.weight),
+          waist: String(r.waist).trim() === "" ? null : num(r.waist),
+          season: String(r.season).trim() || carrySeason || "Season 1",
+          week: String(r.week).trim() === "" ? null : Math.round(num(r.week)),
+          hatTrick: !!r.hatTrick,
+          penaltyTry: !!r.penaltyTry,
+          achievement: "",
+          note: String(r.note).trim()
+        };
+        if(!parseDate(entry.date)) errors.push("Row "+rowNo+": please choose a valid date.");
+        if(entry.weight == null || entry.weight < 30 || entry.weight > 400)
+          errors.push("Row "+rowNo+": weight must be between 30 and 400 kg.");
+        if(entry.waist != null && (entry.waist < 40 || entry.waist > 250))
+          errors.push("Row "+rowNo+": waist looks wrong — check it is in centimetres.");
+        if(entry.week != null && (entry.week < 1 || entry.week > 60))
+          errors.push("Row "+rowNo+": week number must be between 1 and 60.");
+        toAdd.push(entry);
+      });
+      if(!toAdd.length && !errors.length)
+        errors.push("Add a weight to at least one row, then save.");
+      if(errors.length){ showErrors(errors); return; }
+
+      // Warn about dates that already exist (or repeat within this batch).
+      var existingByDate = {};
+      state.entries.forEach(function(e){
+        (existingByDate[e.date] = existingByDate[e.date] || []).push(e);
+      });
+      var seenInBatch = {}, dupMsgs = [];
+      toAdd.forEach(function(entry){
+        if(entry.date === state.profile.baselineDate)
+          dupMsgs.push(fmtDate(entry.date)+" is your baseline date ("+fmt(state.profile.baselineWeight)+" kg).");
+        (existingByDate[entry.date] || []).forEach(function(e){
+          dupMsgs.push(fmtDate(entry.date)+" already has a weigh-in: "+fmt(e.weight)+" kg ("+(e.season||"Season 1")+").");
+        });
+        if(seenInBatch[entry.date])
+          dupMsgs.push(fmtDate(entry.date)+" appears more than once in these rows.");
+        seenInBatch[entry.date] = true;
+      });
+
+      function commit(){
+        toAdd.forEach(function(entry){ state.entries.push(entry); });
+        ui.backfillRows = null; ui.skipBackfillCapture = true;
+        ui.selectedPoint = null;
+        save(); render();
+        var dash = document.getElementById("dashboard");
+        if(dash) dash.scrollIntoView();
+        toast("Added "+toAdd.length+" previous weigh-in"+(toAdd.length===1?"":"s")+" — sorted into your record by date");
+      }
+      if(dupMsgs.length){
+        showModal("Check these dates",
+          "<p>Some of these dates are already in your record. Saving will keep both entries — "
+          + "only do that if they really are separate weigh-ins.</p><ul>"
+          + dupMsgs.map(function(m){ return "<li>"+esc(m)+"</li>"; }).join("") + "</ul>",
+          [{label:"Go back and check"},
+           {label:"Save anyway", kind:"primary", onClick:commit}]);
+      } else {
+        commit();
+      }
+    });
+  }
+
   var chartSeason = document.getElementById("chartSeason");
   if(chartSeason) chartSeason.addEventListener("change", function(){
     ui.chartSeason = chartSeason.value;
@@ -1380,6 +1609,14 @@ function bind(d){
 
   var exportBtn = document.getElementById("exportCsv");
   if(exportBtn) exportBtn.addEventListener("click", exportCSV);
+  var exportNowBtn = document.getElementById("exportCsvNow");
+  if(exportNowBtn) exportNowBtn.addEventListener("click", exportCSV);
+  var remindLaterBtn = document.getElementById("remindLater");
+  if(remindLaterBtn) remindLaterBtn.addEventListener("click", function(){
+    ensureBackup().snoozeUntil = addDaysISO(todayISO(), 7);
+    save(); render();
+    toast("Backup reminder snoozed for 7 days");
+  });
 
   var importBtn = document.getElementById("importBtn");
   if(importBtn) importBtn.addEventListener("click", function(){
@@ -1413,18 +1650,12 @@ function bind(d){
           state = blankState();
           ui.editingId = null; ui.chartSeason = "all";
           ui.selectedPoint = null; ui.showSettings = false;
+          ui.backfillRows = null; ui.skipBackfillCapture = true;
           save(); render(); window.scrollTo(0,0);
           toast("Portal reset to blank");
        }}]);
   });
 
-  var dlHtml = document.getElementById("downloadHtml");
-  if(dlHtml) dlHtml.addEventListener("click", downloadBlankTemplate);
-  var dlReadme = document.getElementById("downloadReadme");
-  if(dlReadme) dlReadme.addEventListener("click", function(){
-    download("README.md", readmeText(), "text/markdown;charset=utf-8");
-    toast("README.md downloaded");
-  });
 }
 
 document.getElementById("importFile").addEventListener("change", function(){
