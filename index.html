@@ -120,6 +120,13 @@
   .banner.info{background:var(--soft-teal)}
   .banner strong{display:block;margin-bottom:2px}
 
+  .manvfat{background:var(--soft-teal);border-radius:12px;padding:16px;margin:14px 0}
+  section.card.manvfat{background:var(--soft-teal);border-color:transparent}
+  .manvfat h2,.manvfat h3{margin-top:0}
+  .manvfat ol{margin:8px 0 0;padding-left:22px}
+  .manvfat li{margin:6px 0}
+  .manvfat .small{margin:10px 0 0}
+
   ul.milestones{list-style:none;margin:0;padding:0;display:grid;gap:9px}
   @media(min-width:760px){ ul.milestones{grid-template-columns:1fr 1fr} }
   ul.milestones li{
@@ -896,8 +903,30 @@ function headerHTML(d){
     + pills + '</div></header>';
 }
 
+function manvfatInnerHTML(headingTag){
+  return '<'+headingTag+'>Coming from ManVFat?</'+headingTag+'>'
+    + '<p class="hint" style="margin-bottom:0">Bring your history with you instead of typing it in. '
+    + 'The companion ManVFat export tool downloads your own weigh-in history from the ManVFat '
+    + 'Player Portal as a CSV file, in exactly the format this portal reads.</p>'
+    + '<ol>'
+    + '<li>Open the export tool using the button below.</li>'
+    + '<li>Follow its instructions: you log into ManVFat yourself, it reads your weigh-in '
+    + 'history from the page you are viewing, and you download it as a CSV file. '
+    + 'Nothing is sent anywhere.</li>'
+    + '<li>Come back here and choose <strong>Import CSV</strong>, then pick the file you '
+    + 'downloaded — your profile, seasons and weigh-ins will fill in automatically.</li>'
+    + '</ol>'
+    + '<div class="btnrow">'
+    + '<a class="btn teal" href="manvfat-export-tool.html" target="_blank" rel="noopener">Open the ManVFat export tool</a>'
+    + '</div>'
+    + '<p class="small">If that button does not open anything, the tool is the '
+    + '<code>manvfat-export-tool.html</code> file that sits alongside this portal — '
+    + 'open that file instead.</p>';
+}
+
 function setupHTML(){
   return '<main><div class="wrap">'
+    + '<section class="card manvfat">' + manvfatInnerHTML("h2") + '</section>'
     + '<section class="card"><h2>Set up your portal</h2>'
     + '<p class="hint">This is a blank portal for you to make your own. Add your details and baseline, '
     + 'then confirm your season: the January season is <strong>Season 1 at a new club</strong>, '
@@ -911,7 +940,7 @@ function setupHTML(){
     + 'milestones look, or restore a portal you exported earlier.</p>'
     + '<div class="btnrow">'
     + '<button class="btn teal" id="loadExample" type="button">Load example data</button>'
-    + '<button class="btn ghost" id="importBtn" type="button">Import a CSV backup</button>'
+    + '<button class="btn ghost" id="importBtn" type="button">Import CSV</button>'
     + '</div></section>'
     + dataNoteHTML()
     + '</div></main>' + footerHTML();
@@ -1507,6 +1536,7 @@ function dataHTML(d){
     + '<p class="small" style="margin-top:10px">Last backup: <strong>' + esc(lastBackupText()) + '</strong>. '
     + 'Because your data lives only in this browser, exporting a CSV about once a month '
     + 'protects it if browser storage is ever cleared — the portal will remind you when one is due.</p>'
+    + '<div class="manvfat">' + manvfatInnerHTML("h3") + '</div>'
     + '<h3>Text summary</h3>'
     + '<textarea class="summary" id="summaryBox" readonly aria-label="Copyable text summary">'+esc(summaryText(d))+'</textarea>'
     + '<h3>Profile &amp; baseline</h3>'
